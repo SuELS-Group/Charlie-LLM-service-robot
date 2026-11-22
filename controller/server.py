@@ -38,12 +38,16 @@ def configure_logging(log_dir: Path | None = None) -> Path:
 
 
 if __name__ == "__main__":
+    import argparse
     import uvicorn
 
+    parser = argparse.ArgumentParser(description="Start the ROS2 Robot Controller Web UI.")
+    parser.add_argument("--host", default="0.0.0.0", help="Address to listen on")
+    args = parser.parse_args()
     configure_logging()
     state.STATIC_DIR.mkdir(exist_ok=True)
     print("Starting ROS2 Robot Controller Server...")
     try:
-        uvicorn.run(app, host="0.0.0.0", port=8080, reload=False, log_level="info")
+        uvicorn.run(app, host=args.host, port=8080, reload=False, log_level="info")
     finally:
         state.discovery_manager.shutdown()

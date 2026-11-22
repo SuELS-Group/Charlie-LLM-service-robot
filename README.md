@@ -53,28 +53,20 @@ export ROS_SUPER_CLIENT=TRUE
 
 ## Daily Start (Controller + Web UI)
 
-Use the single startup script:
+Run the launcher from the repository root.
 
 ```bash
-cd ~/pg-llm-service-robot
 ./scripts/start.sh
 ```
 
-What it starts:
-
-- Controller server (`uv run python server.py`) in a new terminal
-- Browser at `http://localhost:8080`
-- RViz with `workstation/rviz_configs/remote_nav.rviz`
-
-On first startup (no SSH keypair yet), the controller enters interactive SSH setup in the controller terminal before the
-web service is available.
+On the desktop the launcher opens the controller, Firefox, RViz and resource monitors. Over SSH or without a display, it runs the controller in the foreground on `127.0.0.1:8080`. [Open the Web UI over SSH](docs/usage.md#web-ui-over-ssh)
 
 ## Initial First-Run Setup (Command Line Then Web UI)
 
 Do this on a fresh machine:
 
 1. Run `./scripts/start.sh`.
-2. In the **Controller Server** terminal, complete the interactive SSH key setup prompts and deploy keys.
+2. In the terminal running the controller, complete the interactive SSH key setup prompts and deploy keys.
 3. Wait for server startup to finish.
 4. Open/reload `http://localhost:8080` and continue in the Web UI.
 5. Open the cloud-upload icon (Deploy services) and click **Generate & Deploy All**.
@@ -100,7 +92,7 @@ Do this on a fresh machine:
 
 ## Notes
 
-- `scripts/start.sh` expects `gnome-terminal`, `firefox`, and `ros2` to be available.
+- The desktop launcher uses `gnome-terminal`, `firefox`, and `ros2`. The SSH launcher needs the controller environment and `uv`.
 - On first run, browser may open before the server is ready; finish SSH setup in the controller terminal, then reload
   the page.
 

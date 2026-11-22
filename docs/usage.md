@@ -4,28 +4,32 @@ Complete [installation](setup_project.md) and configure the intended robot and w
 
 ## Start a session
 
-1. Power on the robot and complete its required homing. Remove the lift clamp, disconnect the charger before mobile operation, and clear the workspace.
+1. Power on the robot and clear its workspace. Before mobile operation, remove the lift clamp, complete homing and disconnect the charger.
 2. On the controller machine, run `./scripts/start.sh` from the repository root.
 3. Open `http://localhost:8080`, connect each machine, and start its services. Start the robot driver before services that depend on it.
-4. Confirm the intended robot appears in RViz and review its battery and service status in the controller.
+4. Review the robot's battery and service status in the controller. If you use RViz, confirm it shows the intended robot.
 
 Keep an operator beside the robot with access to the physical runstop during movement and manipulation.
+
+### Web UI over SSH
+
+Run `./scripts/start.sh` in your SSH session on the workstation. In a second terminal on your PC, forward the controller port using your usual SSH destination.
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8080:127.0.0.1:8080 user@workstation-host
+```
+
+Keep both sessions open and visit `http://127.0.0.1:8080`. If port 8080 is in use on your PC, change the first `8080` in the command to `18080` and visit `http://127.0.0.1:18080`.
 
 ## Give commands
 
 Address the robot as Charlie and speak in English or German. You can also use **Send to LLM** in the controller.
 
-Examples:
-
-- “Charlie, what can you see?”
-- “Charlie, save this location as reception.”
-- “Charlie, go to reception.”
-- “Charlie, take this from my hand.”
-- “Charlie, where can I get a waiting ticket?”
+Try “Charlie, what can you see?” or “Charlie, schau dich mal um.”
 
 Use the planner page to follow the current request, tool calls, and results. Answer clarification questions before starting a different task. Saved waypoints must exist before the robot can navigate to them.
 
-## Transfer objects
+## Transfer objects in a mobile deployment
 
 For a handover, wait until the robot presents its gripper. Place or support the object as requested, then show a fresh thumbs-up to the head camera. Keep other body parts clear of the gripper and arm.
 

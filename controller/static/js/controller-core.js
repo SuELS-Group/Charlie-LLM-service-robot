@@ -130,8 +130,8 @@ function openPlannerPage(machineId = null) {
         ? machines.find((machine) => machine.id === machineId)
         : machines.find((machine) => machine.type === 'workstation');
     const params = new URLSearchParams();
-    if (selectedMachine?.host) {
-        params.set('host', selectedMachine.host);
+    if (selectedMachine?.id) {
+        params.set('machine', selectedMachine.id);
     }
     window.location.href = `/static/planner.html${params.toString() ? `?${params.toString()}` : ''}`;
 }

@@ -12,6 +12,7 @@ STATIC_DIR = BASE_DIR / "static"
 GENERATED_DIR = BASE_DIR / "generated_services"
 DIAGRAMS_DIR = BASE_DIR / "diagrams"
 PDF_PATH = DIAGRAMS_DIR / "graph.pdf"
+PLANNER_WS_PORT = 8765
 ROBOT_CONTROL_WS_PORT = 8766
 ROBOT_CONTROL_WS_PATH = "/ws/robot-control"
 VOICE_ACTIVITY_WS_PATH = "/ws/voice-activity"
