@@ -70,7 +70,8 @@ class LocalSpeechModel:
 class QwenTTS(LocalSpeechModel):
     def __init__(self, config):
         super().__init__(config.python, 'qwen_tts_worker.py', ['--model', config.model,
-            '--revision', config.revision, '--voice-profile', str(Path(config.voice_profile).expanduser())], config.timeout_s)
+            '--revision', config.revision, '--voice-profile', str(Path(config.voice_profile).expanduser()),
+            '--implementation', getattr(config, 'implementation', 'transformers')], config.timeout_s)
 
     def generate(self, text, language):
         response = self.request({'text': text, 'language': language})

@@ -10,6 +10,7 @@ from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Int16MultiArray, String
 from workstation_common import configure_logging, get_config, get_logger
+from workstation_common.config import speaker_identification_enabled
 
 from voice_identity_node.speaker_processor import SpeakerProcessor
 
@@ -23,6 +24,9 @@ class VoiceIdentityNode(Node):
     def __init__(self) -> None:
         super().__init__('voice_identity_node')
         self.log = log
+        if not speaker_identification_enabled():
+            self.log.info('Speaker identification is disabled')
+            return
         self.processor = SpeakerProcessor(config.voice_db.path, model_source=config.model.source, model_savedir=config.model.savedir, device=config.model.device, threshold=config.matching.threshold, sample_rate=config.audio.sample_rate, min_duration_seconds=config.audio.min_duration_seconds, max_duration_seconds=config.audio.max_duration_seconds, logger=self.log, )
         self._rebuild_voice_db_on_start()
         self.speech_buffer: list[np.ndarray] = []

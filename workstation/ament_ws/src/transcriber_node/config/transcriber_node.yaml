@@ -25,6 +25,7 @@ model:
   device: cuda
   beam_size: 5
 language:
+  activation_window_s: 5.0
   candidates:
     - de
     - en

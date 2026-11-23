@@ -12,6 +12,7 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import Int16MultiArray, String
 from workstation_common import configure_logging, get_config, get_logger, log_summary
+from workstation_common.config import speaker_identification_enabled
 from workstation_common.transcription import is_voice_stop
 from workstation_common.interaction import matching_voice_window
 from workstation_common.speech_models import SpeechRecognizer
@@ -49,6 +50,7 @@ class TranscriberNode(Node):
         self._stop_generation = 0
         self._last_stop_time = 0.0
         self._clarification_window = None
+        self._activation_window = None
         self._last_window_opened = 0.0
         self._speaker_lock = threading.Lock()
         self._speaker_update_event = threading.Event()
@@ -60,7 +62,9 @@ class TranscriberNode(Node):
         self.log.info(f'Language candidates: {", ".join(config.language.candidates)}')
         audio_qos = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=128, )
         self.subscription = self.create_subscription(Int16MultiArray, config.topics.audio, self.audio_listener_callback, audio_qos, )
-        self.speaker_subscription = self.create_subscription(String, config.topics.identified_speaker, self.speaker_callback, 10, )
+        self.speaker_subscription = None
+        if speaker_identification_enabled():
+            self.speaker_subscription = self.create_subscription(String, config.topics.identified_speaker, self.speaker_callback, 10)
         stop_qos = QoSProfile(reliability=ReliabilityPolicy.RELIABLE, history=HistoryPolicy.KEEP_LAST, depth=1, durability=DurabilityPolicy.VOLATILE, )
         self.global_stop_publisher = self.create_publisher(GlobalStop, config.topics.global_stop, stop_qos)
         self.global_stop_subscription = self.create_subscription(GlobalStop, config.topics.global_stop, self.global_stop_callback, stop_qos)
@@ -99,6 +103,8 @@ class TranscriberNode(Node):
             return self._last_speaker_name
 
     def _maybe_prefix_transcript(self, transcript: str, *, wait_for_speaker: bool = True) -> str:
+        if self.speaker_subscription is None:
+            return transcript
         speaker_name = self._get_recent_speaker_name()
         if wait_for_speaker and speaker_name is None and float(config.speaker.wait_timeout_s) > 0:
             self._speaker_update_event.wait(timeout=float(config.speaker.wait_timeout_s))
@@ -161,6 +167,7 @@ class TranscriberNode(Node):
             return
         with self._input_lock:
             if event.get('event') == 'started':
+                self._activation_window = None
                 self._playback_requests[event['request_id']] = time.monotonic() + 120
             elif (event.get('event') in ('cancelled', 'failed') or
                     event.get('event') == 'finished' and event.get('final_segment') is True):
@@ -173,6 +180,7 @@ class TranscriberNode(Node):
             stopped_at = stamp.sec + stamp.nanosec / 1e9 if stamp is not None else time.time()
             self._last_stop_time = max(self._last_stop_time, stopped_at or time.time())
             self._clarification_window = None
+            self._activation_window = None
             self.speech_buffer = []
             self._recording_turn_id = None
             self._closed_turn_id = None
@@ -241,6 +249,8 @@ class TranscriberNode(Node):
         self.log.info(f'ASR {self.recognizer.name}: {time.monotonic() - started:.3f}s, '
                       f'language={best_result["language"]}, text={text!r}')
         words = re.findall(r'\w+', text.lower())
+        if not words:
+            return
         if is_voice_stop(text, config.language.stop_keywords, config.language.global_stop_repeat_threshold):
             with self._input_lock:
                 if turn.generation != self._stop_generation:
@@ -258,10 +268,22 @@ class TranscriberNode(Node):
         with self._input_lock:
             window = self._clarification_window
             awaiting = bool(window and window['expires_at'] > time.time())
-        if not text or not (wake_word or awaiting):
+            activation = getattr(self, '_activation_window', None)
+            activated = bool(activation and activation['opened_at'] <= turn.issued_at <= activation['expires_at']
+                             and 0 <= time.time() - turn.issued_at <= 35.)
+            wake_only = wake_word and all(word in set(config.language.wake_words) |
+                {'hey', 'hi', 'hallo', 'hello', 'ok', 'okay', 'bitte', 'please'} for word in words)
+            if wake_only:
+                duration = min(5., max(0., float(config.language.activation_window_s)))
+                self._activation_window = {'turn_id': turn.turn_id, 'opened_at': turn.issued_at,
+                    'expires_at': time.time() + duration}
+                self.log.info(f'Wake word recognized; waiting up to {duration:.1f}s for the next request')
+                return
+            self._activation_window = None
+        if not text or not (wake_word or awaiting or activated):
             return
         reply_id = self.clarification_reply_id(wake_word, turn.issued_at)
-        if not wake_word and reply_id is None:
+        if not wake_word and reply_id is None and not activated:
             return
         llm_text = self._maybe_prefix_transcript(text, wait_for_speaker=reply_id is None)
         if reply_id:
@@ -270,6 +292,8 @@ class TranscriberNode(Node):
                    'source': 'speech', 'turn_id': turn.turn_id, 'final': True, 'approved': True}
         if reply_id:
             payload['clarification_id'] = reply_id
+        if activated and not wake_word:
+            payload['activation_id'] = activation['turn_id']
         with self._input_lock:
             if turn.generation == self._stop_generation:
                 self.publisher_.publish(String(data=json.dumps(payload)))

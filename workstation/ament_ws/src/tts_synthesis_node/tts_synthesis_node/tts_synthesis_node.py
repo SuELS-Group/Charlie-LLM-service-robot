@@ -61,7 +61,7 @@ class TTSSynthesisNode(Node):
                 self.engines = {language: QwenVoice(self.qwen_model, language,
                     self.engines.get(language) if config.runtime.piper_fallback else None, self.log)
                     for language in ('de', 'en')}
-                self.log.info('Qwen TTS ready; fixed voice prompt and model are warm')
+                self.log.info(f'Qwen TTS ready ({config.qwen.model})')
             except Exception as exc:
                 if not config.runtime.piper_fallback:
                     raise
