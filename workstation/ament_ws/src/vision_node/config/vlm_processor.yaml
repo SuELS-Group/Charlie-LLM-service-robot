@@ -13,7 +13,12 @@ cameras:
 session:
   keep_alive: 10m
 model_profiles:
-  16:
+  16: &standard_vision
     model:
       name: qwen3.5:9b
       context: 4096
+  29:
+    model:
+      name: gemma4:12b
+      context: 16384
+  40: *standard_vision

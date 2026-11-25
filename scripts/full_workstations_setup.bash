@@ -412,6 +412,8 @@ colcon build --cmake-clean-cache
 log_success "ROS2 workspace built successfully"
 
 log_step "Installing ROS services from this checkout"
+log_substep "Provisioning local YOLO weights..."
+bash "$PROJECT_ROOT/scripts/provision_vision_weights.sh"
 /usr/bin/python3 "$PROJECT_ROOT/controller/generate_services.py" --install-local workstation
 
 # =============================================================================
@@ -427,19 +429,19 @@ else
   exit 1
 fi
 
-log_substep "Pulling qwen3.5:9b model..."
-if ollama pull qwen3.5:9b; then
-  log_success "qwen3.5:9b model pulled"
-else
-  log_warning "Failed to pull qwen3.5:9b model"
+OLLAMA_SETUP_FAILED=false
+if ! model_names=$("$WORKSTATION_DIR/.venv/bin/python" "$PROJECT_ROOT/scripts/workstation_ollama_models.py"); then
+  OLLAMA_SETUP_FAILED=true
+  log_warning "GPU profile unavailable. Pulling the baseline models for offline use."
+  model_names=$'qwen3.5:9b\nqllama/multilingual-e5-base'
 fi
-
-log_substep "Pulling multilingual E5 embedding model..."
-if ollama pull qllama/multilingual-e5-base; then
-  log_success "Multilingual E5 embedding model pulled"
-else
-  log_warning "Failed to pull multilingual E5 embedding model"
-fi
+while IFS= read -r model_name; do
+  log_substep "Pulling $model_name..."
+  if ! ollama pull "$model_name"; then
+    OLLAMA_SETUP_FAILED=true
+    log_warning "Failed to pull $model_name"
+  fi
+done <<< "$model_names"
 
 # Build local knowledge now that the Python environment and model exist.
 log_substep "Initializing searchable knowledge..."
@@ -451,15 +453,14 @@ else
   log_warning "RAG setup is incomplete. Retry: bash scripts/ingest_knowledge.sh"
 fi
 
-#ollama pull nemotron-3-nano
-#ollama pull mistral-small3.2:24b
-
 # =============================================================================
 # Done!
 # =============================================================================
 echo ""
 echo -e "${GREEN}${BOLD}==============================================${NC}"
-if [[ "$RAG_SETUP_FAILED" == true ]]; then
+if [[ "$OLLAMA_SETUP_FAILED" == true ]]; then
+  echo -e "${YELLOW}${BOLD}Setup finished with incomplete Ollama model provisioning. See the warnings above.${NC}"
+elif [[ "$RAG_SETUP_FAILED" == true ]]; then
   echo -e "${YELLOW}${BOLD}Setup finished; RAG initialization needs attention.${NC}"
 else
   echo -e "${GREEN}${BOLD}Setup complete!${NC}"

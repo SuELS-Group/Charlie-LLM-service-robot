@@ -66,24 +66,24 @@ cd ~/pg-llm-service-robot
 
 Setup installs ROS 2 Humble, Python environments, workstation dependencies, Ollama, and configured models, then builds the ROS workspace. If it requests a reboot for GPU drivers, reboot and rerun the same command. Open a new terminal after setup to load the environment.
 
+Setup provisions local YOLO weights. On an existing workstation, run `bash scripts/provision_vision_weights.sh` as the ROS service user, then restart `ros2-vision`. For offline setup, pass the local path to `yolo11x-seg.pt` from the Ultralytics v8.4.0 release.
+
 ## Connect and deploy
 
-Run on the machine hosting the controller:
+Run from the repository root on the machine hosting the controller.
 
 ```bash
-cd ~/pg-llm-service-robot
 ./scripts/start.sh
 ```
 
-The desktop launcher uses `gnome-terminal` and Firefox and opens the controller, RViz, and resource monitors. To run only the controller:
+On the desktop the launcher opens the controller, Firefox, RViz, and resource monitors. In an SSH session it starts the controller in the current terminal. To select that mode explicitly, run the following from the checkout root.
 
 ```bash
-cd ~/pg-llm-service-robot/controller
-uv run python server.py
+./scripts/start.sh --headless
 ```
 
 1. Complete the interactive SSH key setup in the controller terminal.
-2. Open `http://localhost:8080`.
+2. Open `http://localhost:8080`. For a browser on your own PC, [forward the controller port over SSH](usage.md#web-ui-over-ssh).
 3. Open **Deploy Services** and choose **Generate & Deploy All**.
 4. Connect each machine and start its services.
 

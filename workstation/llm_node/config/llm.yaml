@@ -44,12 +44,12 @@ model_profiles:
     llm_model_fast_ctx: 4096
     llm_model_smart: 'qwen3.5:9b'
     llm_model_smart_ctx: 4096
-  30:
-    llm_planning_think: low
-    llm_model_fast: 'gpt-oss:20b'
-    llm_model_fast_ctx: 32768
-    llm_model_smart: 'gpt-oss:20b'
-    llm_model_smart_ctx: 32768
+  29:
+    # Match the vision profile so Ollama can reuse the runner.
+    llm_model_fast: 'gemma4:12b'
+    llm_model_fast_ctx: 16384
+    llm_model_smart: 'gemma4:12b'
+    llm_model_smart_ctx: 16384
   40:
     llm_model_fast: 'gemma4:26b'
     llm_model_fast_ctx: 65536
