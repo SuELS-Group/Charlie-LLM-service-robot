@@ -1,7 +1,7 @@
 """Deterministic K2 study admission. ROS clients are trusted system components."""
 import math
-import os
 from types import SimpleNamespace
+from .operation_mode import STATIONARY_PERCEPTION_ACTIONS, STATIONARY, STATIONARY_TOOLS, OPERATION_MODES, operation_mode
 
 READ_TOOLS = frozenset({'current_time', 'current_date', 'battery_status', 'get_waypoints',
     'get_transport_state', 'query_knowledge_base', 'speak', 'get_tools_registry',
@@ -21,17 +21,10 @@ def plain(value):
     return value
 
 
-def operation_mode():
-    mode = os.environ.get('ROBOT_OPERATION_MODE', 'development')
-    if mode not in {'development', 'study'}:
-        raise ValueError('ROBOT_OPERATION_MODE must be development or study')
-    return mode
-
-
 class StudyPolicy:
     def __init__(self, config, mode=None):
         self.mode = operation_mode() if mode is None else mode
-        if self.mode not in {'development', 'study'}:
+        if self.mode not in OPERATION_MODES:
             raise ValueError('Invalid robot mode')
         self.config = plain(config)
         self.waypoints = self.config.get('waypoints', {})
@@ -68,7 +61,8 @@ class StudyPolicy:
             raise ValueError('Approved routes must contain pairs of approved service-point names')
 
     def summary(self):
-        return {'mode': self.mode, 'allowed_tools': sorted(STUDY_TOOLS) if self.mode == 'study' else None,
+        tools = {STATIONARY: STATIONARY_TOOLS, 'study': STUDY_TOOLS}.get(self.mode)
+        return {'mode': self.mode, 'allowed_tools': sorted(tools) if tools is not None else None,
             'approved_waypoints': self.waypoints, 'approved_objects': self.objects,
             'object_aliases': self.object_aliases,
             'active_object': self.active_object, 'service_radius_m': self.radius,
@@ -77,6 +71,8 @@ class StudyPolicy:
                 self.active_object in self.objects), 'map_name': self.config.get('map_name', '')}
 
     def tool_error(self, tool, args, root=None):
+        if self.mode == STATIONARY and tool not in STATIONARY_TOOLS:
+            return 'STATIONARY_ACTION_UNAVAILABLE', 'This action is unavailable in stationary mode'
         if self.mode != 'study':
             return None
         internal = root in HANDOFFS and tool == 'drive_to_person'
@@ -104,6 +100,8 @@ class StudyPolicy:
                                                     y - self.waypoints[name]['y'])) if names else None
 
     def base_error(self, *, action, root, target, goal, current, internal=False):
+        if self.mode == STATIONARY:
+            return 'Base movement is disabled in stationary mode'
         if not isinstance(goal, (list, tuple)) or not isinstance(current, (list, tuple)) or len(goal) != 3 or len(current) != 3:
             return 'Current and target navigation poses are required'
         if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
@@ -137,6 +135,8 @@ class StudyPolicy:
         return 'Free base movement is not enabled in the study profile'
 
     def action_error(self, action, params):
+        if self.mode == STATIONARY and action not in STATIONARY_PERCEPTION_ACTIONS:
+            return 'STATIONARY_ACTION_UNAVAILABLE', 'Only perception actions are available in stationary mode'
         if self.mode != 'study':
             return None
         root = params.get('_request_tool', action)

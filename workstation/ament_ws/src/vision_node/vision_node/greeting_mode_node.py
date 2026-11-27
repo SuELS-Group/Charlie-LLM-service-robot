@@ -13,6 +13,7 @@ from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
 from tool_status.msg import ToolStatus as RosToolStatus
 from workstation_common import get_config, get_logger
+from workstation_common.operation_mode import STATIONARY, operation_mode
 
 config = get_config('vision_node', 'greeting_mode_node')
 log = get_logger('vision.greeting')
@@ -32,7 +33,8 @@ class GreetingModeNode(Node):
         self.greeting_active = False
 
         self.speech_pub = self.create_publisher(String, config.topics.speech, 10)
-        self.action_client = self.create_client(ExecuteAction, config.services.execute_action)
+        self.action_client = (None if operation_mode() == STATIONARY else
+                              self.create_client(ExecuteAction, config.services.execute_action))
 
         vision_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -197,7 +199,8 @@ class GreetingModeNode(Node):
         self.detection_history[name] = []
 
         self._publish_greeting(name)
-        self._call_wave_action(name)
+        if self.action_client is not None:
+            self._call_wave_action(name)
 
     def _publish_greeting(self, name: str) -> None:
         template = str(config.greeting.template)

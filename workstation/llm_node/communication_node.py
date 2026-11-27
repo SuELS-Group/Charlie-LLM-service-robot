@@ -16,9 +16,9 @@ from workstation_common import get_logger
 from workstation_common.config import load
 from workstation_common.language import supported_language
 from workstation_common.interaction import monitor_message, gripper_possession_report
-from workstation_common.runtime_messages import runtime_message
-from workstation_common.runtime_messages import battery_notification
+from workstation_common.runtime_messages import battery_notification, runtime_message
 from workstation_common.battery import BatteryReturnPolicy
+from workstation_common.operation_mode import STATIONARY, operation_mode
 from workstation_common.battery_announcements import ANNOUNCEMENT_TOPIC, DEFAULT_SETTINGS_FILE, BatteryAnnouncementSettings
 
 from planner_live_view import PlannerLiveView
@@ -71,6 +71,7 @@ class LLMNode(Node):
         self.pending_action_completion = False
         self._user_message_event = threading.Event()
         self.battery_policy = BatteryReturnPolicy(
+            return_enabled=operation_mode() != STATIONARY,
             delay=float(getattr(config,'battery_return_delay_seconds',10.)),
             state_path=getattr(config,'battery_return_state_file',None))
         self.battery_policy.set_announcement_mode(BatteryAnnouncementSettings(

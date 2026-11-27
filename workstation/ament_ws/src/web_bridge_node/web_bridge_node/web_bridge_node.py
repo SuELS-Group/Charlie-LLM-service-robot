@@ -25,6 +25,7 @@ from std_srvs.srv import Trigger
 from workstation_common.battery_announcements import (
     ANNOUNCEMENT_TOPIC, DEFAULT_SETTINGS_FILE, BatteryAnnouncementSettings,
 )
+from workstation_common.operation_mode import STATIONARY, operation_mode
 
 from .battery_estimator import BatteryEstimator, EstimatorConfig
 from .battery_diagnostics import charging_measurement
@@ -56,6 +57,7 @@ class WebBridgeNode(Node):
 
     def __init__(self) -> None:
         super().__init__('web_bridge_node')
+        self.stationary = operation_mode() == STATIONARY
         expected_domain = os.getenv('ROS_DOMAIN_ID', '').strip()
         expected_domain_value = int(expected_domain) if expected_domain.isdigit() else -1
         self.declare_parameter('host', '0.0.0.0')
@@ -504,6 +506,8 @@ class WebBridgeNode(Node):
         return None
 
     def _set_direction_for_client(self, client_id: str, direction: str) -> Optional[str]:
+        if self.stationary:
+            return 'Manual driving is disabled in stationary mode'
         if direction not in DIRECTION_TO_TWIST:
             return f'Unsupported direction: {direction}'
         twist = self._make_twist(direction)
@@ -526,6 +530,8 @@ class WebBridgeNode(Node):
         return None
 
     def _set_mode_for_client(self, client_id: str, mode: str) -> Optional[str]:
+        if self.stationary:
+            return 'The driver mode is fixed in stationary mode'
         if mode not in ALLOWED_MODES:
             return f'Unsupported mode: {mode}'
         with self._lock:

@@ -21,6 +21,7 @@ from robot_common.k2_runtime import K2Runtime
 from robot_common.driver_state import DriverState
 from robot_common.object_state import ObjectState, OBJECT_ACTIONS
 from robot_common.study_policy import StudyPolicy
+from robot_common.operation_mode import STATIONARY
 from sensor_msgs.msg import JointState, BatteryState
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
@@ -106,7 +107,7 @@ class ActionServiceNode(Node):
         while rclpy.ok() and not self._traj_client.wait_for_server(timeout_sec=1.0):
             self.log.warning('Waiting for /stretch_controller/follow_joint_trajectory ...')
         t0 = time.time()
-        while rclpy.ok() and not self.pos_mode_client.wait_for_service(timeout_sec=0.5):
+        while self.study_policy.mode != STATIONARY and rclpy.ok() and not self.pos_mode_client.wait_for_service(timeout_sec=0.5):
             if time.time() - t0 > 6.0:
                 self.log.warning('Position-mode service not available; continuing anyway.')
                 break

@@ -67,6 +67,13 @@ class JointTrajectoryAction:
 
     def goal_cb(self, goal_request: FollowJointTrajectory.Goal):
         """Accept or reject a client request to begin an action."""
+        if self.node.head_only:
+            names = goal_request.trajectory.joint_names
+            multi = goal_request.multi_dof_trajectory
+            if (not names or not set(names) <= {'joint_head_pan', 'joint_head_tilt'}
+                    or multi.joint_names or multi.points):
+                self.node.get_logger().warn('Rejected non-head trajectory in stationary mode')
+                return GoalResponse.REJECT
         self.node.get_logger().info('Received goal request')
         new_goal_time = self.node.get_clock().now().to_msg()
         time_duration = (new_goal_time.sec + new_goal_time.nanosec * pow(10, -9)) - (

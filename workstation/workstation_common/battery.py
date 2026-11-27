@@ -12,13 +12,14 @@ from .battery_announcements import BatteryAnnouncements
 
 
 class BatteryReturnPolicy:
-    def __init__(self, *, delay=10., max_age=4., rearm_after=30., state_path=None,
+    def __init__(self, *, delay=10., max_age=4., rearm_after=30., state_path=None, return_enabled=True,
                  clock=time.monotonic, wall=time.time, boot_id=None):
         self.delay,self.max_age,self.rearm_after=float(delay),float(max_age),float(rearm_after)
         if (not all(math.isfinite(value) for value in (self.delay,self.max_age,self.rearm_after)) or
                 self.delay<10. or not .5<=self.max_age<=10. or self.rearm_after<10.):
             raise ValueError('Invalid automatic charging timing configuration')
         self.clock,self.wall=clock,wall
+        self.return_enabled = return_enabled
         self.lock=threading.RLock()
         self.latest=None
         self.received=0.
@@ -135,7 +136,7 @@ class BatteryReturnPolicy:
 
     def eligible(self):
         with self.lock:
-            return bool(not self.attempted and self.claim_id is None and self._fresh() and
+            return bool(self.return_enabled and not self.attempted and self.claim_id is None and self._fresh() and
                 self.latest['level']=='orange' and self.latest['charger_connected'] is False and
                 self.orange_since is not None and self.clock()-self.orange_since>=self.delay)
 
@@ -151,7 +152,7 @@ class BatteryReturnPolicy:
 
     def valid_start(self, claim_id):
         with self.lock:
-            return bool(claim_id and claim_id==self.claim_id and self._fresh() and
+            return bool(self.return_enabled and claim_id and claim_id==self.claim_id and self._fresh() and
                 self.latest['level']=='orange' and self.latest['charger_connected'] is False and
                 self.orange_since is not None and self.clock()-self.orange_since>=self.delay)
 
@@ -204,5 +205,5 @@ class BatteryReturnPolicy:
             data=dict(self.latest or {'level':'unknown'})
             data['fresh']=self._fresh()
             data['sample_age_seconds']=round(max(0.,self.wall()-self.latest['sampled_at']),2) if self.latest else None
-            return {'battery':data,'battery_announcements':{'mode':self.announcements.mode},'automatic_charging':{'state':self.return_state,
+            return {'battery':data,'battery_announcements':{'mode':self.announcements.mode},'automatic_charging':{'state':self.return_state if self.return_enabled else 'disabled',
                 'reason':self.return_reason,'attempted':self.attempted,'waypoint':'charging station'}}
