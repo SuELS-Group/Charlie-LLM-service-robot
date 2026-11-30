@@ -14,6 +14,7 @@ import httpx
 from models import ExecutionStatus, ToolCall, ToolResult
 from workstation_common import get_logger
 from workstation_common.tool_safety import needs_robot_state
+from workstation_common.operation_mode import STATIONARY, STATIONARY_TOOLS, operation_mode
 from workstation_common.runtime_messages import result_failure_message, runtime_message
 
 if TYPE_CHECKING:
@@ -193,6 +194,11 @@ class ToolExecutor:
     async def execute_tool_call(self, call: ToolCall) -> ToolResult:
         if self.execution_context is not None and self.execution_context.is_cancelled():
             return ToolResult(call.name, ExecutionStatus.STOPPED, error='Request cancelled before dispatch', args=call.args or {})
+        if operation_mode() == STATIONARY and call.name not in STATIONARY_TOOLS:
+            language = getattr(self.execution_context, 'user_language', 'en')
+            return ToolResult(call.name, ExecutionStatus.REFUSED, error=runtime_message('stationary_capabilities', language),
+                error_details={'code': 'STATIONARY_ACTION_UNAVAILABLE', 'retryable': False,
+                               'execution_started': False, 'execution_uncertain': False}, args=call.args or {})
         if self.recovery_required and needs_robot_state(call.name) and call.name != 'stop_following':
             if not await self._refresh_after_stop(for_maintenance=call.name in ARM_RECOVERY_TOOLS):
                 if self.recovery_check_error:

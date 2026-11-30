@@ -1,6 +1,5 @@
 function buildLlmInputUrl(connection) {
-    const protocol = window.location.protocol === 'https:' ? 'https' : 'http';
-    return `${protocol}://${connection.host}:${connection.port}${connection.path}`;
+    return `/api/machines/${encodeURIComponent(connection.workstation_id)}/llm-input`;
 }
 
 function setLlmInputStatus(label, tone = 'offline') {

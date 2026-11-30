@@ -1,3 +1,5 @@
+import math
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -6,6 +8,13 @@ from types import SimpleNamespace
 import yaml
 
 from .logger import get_logger
+
+
+def speaker_identification_enabled() -> bool:
+    value = os.environ.get('CHARLIE_SPEAKER_IDENTIFICATION', '1')
+    if value not in {'0', '1'}:
+        raise ValueError('CHARLIE_SPEAKER_IDENTIFICATION must be 0 or 1')
+    return value == '1'
 
 
 class _ConfigNamespace(SimpleNamespace):
@@ -72,6 +81,19 @@ def total_vram_gb(gpus: list[dict]) -> float:
     return sum(gpu['vram_mb'] for gpu in gpus) / 1024.0
 
 
+def _profile_budget(total_vram: float) -> float:
+    value = os.environ.get('CHARLIE_VRAM_BUDGET_GIB')
+    if value is None:
+        return total_vram
+    try:
+        budget = float(value)
+    except ValueError:
+        budget = math.nan
+    if not math.isfinite(budget) or budget <= 0:
+        raise ValueError('CHARLIE_VRAM_BUDGET_GIB must be a positive, finite number in GiB')
+    return min(budget, total_vram)
+
+
 def select_profile(profiles: dict, total_vram: float) -> tuple[float | None, dict]:
     selected_threshold = None
     selected_profile = {}
@@ -107,18 +129,21 @@ def load(path: str | Path, profile_key: str | None = None):
         except GPUDetectionError as exc:
             raise GPUDetectionError(f'Cannot select GPU model profile for {config_path}: {exc}') from exc
         total_vram = total_vram_gb(gpus)
+        profile_budget = _profile_budget(total_vram)
         thresholds = sorted(float(key) for key, value in data[profile_key].items() if isinstance(value, dict))
         minimum_threshold_gb = thresholds[0] if thresholds else None
         if minimum_threshold_gb is not None and total_vram < minimum_threshold_gb:
             raise RuntimeError(f'Config {config_path} requires at least {minimum_threshold_gb:.1f} GiB total VRAM, '
                                f'but detected {total_vram:.1f} GiB')
-        selected_threshold, selected = select_profile(data[profile_key], total_vram)
+        selected_threshold, selected = select_profile(data[profile_key], profile_budget)
         if selected_threshold is None:
-            raise RuntimeError(f'Config {config_path} has no valid profile for {total_vram:.1f} GiB total VRAM')
+            raise RuntimeError(f'Config {config_path} has no valid profile for a budget of {profile_budget:.1f} GiB '
+                               f'(detected {total_vram:.1f} GiB total VRAM)')
         data = _deep_merge(data, selected)
         meta = {
             'gpus': gpus,
             'total_vram_gb': round(total_vram, 1),
+            'profile_budget_gb': profile_budget,
             'selected_threshold_gb': selected_threshold,
             'minimum_threshold_gb': minimum_threshold_gb,
             'available_thresholds_gb': thresholds, }
@@ -140,11 +165,13 @@ def log_summary(config, logger=None, *keys: str) -> None:
         return
     log = logger or get_logger('config')
     total_vram = getattr(config.meta, 'total_vram_gb', 0.0)
+    profile_budget = getattr(config.meta, 'profile_budget_gb', total_vram)
     minimum_threshold_gb = getattr(config.meta, 'minimum_threshold_gb', None)
     selected_threshold_gb = getattr(config.meta, 'selected_threshold_gb', None)
     available_thresholds_gb = getattr(config.meta, 'available_thresholds_gb', [])
     log.info(f'Total VRAM: {total_vram} GiB '
-             f'(available profile mins: {available_thresholds_gb})')
+             f'(profile budget: {profile_budget:.2f} GiB, '
+             f'available profile mins: {available_thresholds_gb})')
     if minimum_threshold_gb is not None and total_vram < minimum_threshold_gb:
         log.warning(f'Detected {total_vram:.1f} GiB total VRAM, '
                     f'minimum profile threshold is {minimum_threshold_gb:.1f} GiB')

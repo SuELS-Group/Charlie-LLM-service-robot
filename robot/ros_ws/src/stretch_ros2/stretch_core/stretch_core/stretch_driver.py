@@ -32,6 +32,7 @@ from stretch_body.hello_utils import ThreadServiceExit
 from tf_transformations import quaternion_from_euler
 
 from .joint_trajectory_server import JointTrajectoryAction
+from .operation_mode import STATIONARY, operation_mode
 from .rwlock import RWLock
 from .stretch_diagnostics import StretchDiagnostics
 
@@ -44,6 +45,7 @@ class StretchDriver(Node):
 
     def __init__(self):
         super().__init__('stretch_driver')
+        self.head_only = operation_mode() == STATIONARY
         self.use_robotis_head = True
         self.use_robotis_end_of_arm = True
         # Initialize calibration offsets
@@ -177,7 +179,7 @@ class StretchDriver(Node):
                 self.gamepad_teleop.do_motion(unpack_joy_to_gamepad_state(self.received_gamepad_joy_msg), robot=self.robot)
             else:
                 self.gamepad_teleop.do_motion(robot=self.robot)
-        else:
+        elif self.gamepad_teleop is not None:
             self.gamepad_teleop.update_gamepad_state(self.robot)  # Update gamepad input readings within gamepad_teleop instance
         # Set new mobile base velocities
         if self.robot_mode == 'navigation':
@@ -506,12 +508,13 @@ class StretchDriver(Node):
         self.imu_wrist_pub.publish(i)
         ##################################################
         # Publish Stretch Gamepad status
-        b = Bool()
-        b.data = True if self.gamepad_teleop.is_gamepad_dongle else False
-        self.is_gamepad_dongle_pub.publish(b)
-        j = unpack_gamepad_state_to_joy(self.gamepad_teleop.controller_state)
-        j.header.stamp = current_time
-        self.gamepad_state_pub.publish(j)
+        if self.gamepad_teleop is not None:
+            b = Bool()
+            b.data = bool(self.gamepad_teleop.is_gamepad_dongle)
+            self.is_gamepad_dongle_pub.publish(b)
+            j = unpack_gamepad_state_to_joy(self.gamepad_teleop.controller_state)
+            j.header.stamp = current_time
+            self.gamepad_state_pub.publish(j)
         self.robot_mode_rwlock.release_read()
         # must happen after the read release, otherwise the write lock in change_mode() will cause a deadlock
         if (self.prev_runstop_state == None and runstop_event.data) or (
@@ -621,17 +624,19 @@ class StretchDriver(Node):
     def stop_the_robot_callback(self, request, response):
         with self.robot_stop_lock:
             self._arm_stop_generation += 1
-            self.robot.base.translate_by(0.0)
-            self.robot.base.rotate_by(0.0)
-            self.robot.arm.move_by(0.0)
-            self.robot.lift.move_by(0.0)
-            # self.robot.push_command() #Moved to main
+            if self.head_only:
+                self.stop_the_robot = True
+            else:
+                self.robot.base.translate_by(0.0)
+                self.robot.base.rotate_by(0.0)
+                self.robot.arm.move_by(0.0)
+                self.robot.lift.move_by(0.0)
+                self.robot.end_of_arm.move_by('wrist_yaw', 0.0)
+                if 'stretch_gripper' in self.robot.end_of_arm.joints:
+                    self.robot.end_of_arm.move_by('stretch_gripper', 0.0)
             self.robot.head.move_by('head_pan', 0.0)
             self.robot.head.move_by('head_tilt', 0.0)
-            self.robot.end_of_arm.move_by('wrist_yaw', 0.0)
-            if 'stretch_gripper' in self.robot.end_of_arm.joints:
-                self.robot.end_of_arm.move_by('stretch_gripper', 0.0)  # self.robot.push_command() #Moved to main
-        self.get_logger().info('Received stop_the_robot service call, so commanded all actuators to stop.')
+        self.get_logger().info('Received stop_the_robot service call.')
         response.success = True
         response.message = 'Stopped the robot.'
         return response
@@ -770,11 +775,11 @@ class StretchDriver(Node):
             self.get_logger().fatal('Robot startup failed.')
             rclpy.shutdown()
             exit()
-        if not self.robot.is_homed():
+        if not self.head_only and not self.robot.is_homed():
             self.get_logger().warn("Robot not homed. Call /home_the_robot service.")
-        # Create Gamepad Teleop instance    
-        self.gamepad_teleop = gamepad_teleop.GamePadTeleop(robot_instance=False, print_dongle_status=False, lock=self.robot_stop_lock)
-        self.gamepad_teleop.startup(self.robot)
+        if not self.head_only:
+            self.gamepad_teleop = gamepad_teleop.GamePadTeleop(robot_instance=False, print_dongle_status=False, lock=self.robot_stop_lock)
+            self.gamepad_teleop.startup(self.robot)
         self.declare_parameter('mode', "position")
         mode = self.get_parameter('mode').value
         if mode not in self.control_modes:
@@ -840,9 +845,10 @@ class StretchDriver(Node):
         self.gamepad_state_pub = self.create_publisher(Joy, 'stretch_gamepad_state', 1)  # decode using gamepad_conversion.unpack_joy_to_gamepad_state() on client side
         self.main_group = ReentrantCallbackGroup()
         self.mutex_group = MutuallyExclusiveCallbackGroup()
-        self.create_subscription(Twist, "cmd_vel", self.set_mobile_base_velocity_callback, 1, callback_group=self.main_group)
-        self.create_subscription(Joy, "gamepad_joy", self.set_gamepad_motion_callback, 1, callback_group=self.main_group)
-        self.create_subscription(Float64MultiArray, "joint_pose_cmd", self.set_robot_streaming_position_callback, 1, callback_group=self.main_group)
+        if not self.head_only:
+            self.create_subscription(Twist, "cmd_vel", self.set_mobile_base_velocity_callback, 1, callback_group=self.main_group)
+            self.create_subscription(Joy, "gamepad_joy", self.set_gamepad_motion_callback, 1, callback_group=self.main_group)
+            self.create_subscription(Float64MultiArray, "joint_pose_cmd", self.set_robot_streaming_position_callback, 1, callback_group=self.main_group)
         self.declare_parameter('rate', 30.0)
         self.joint_state_rate = self.get_parameter('rate').value
         self.declare_parameter('timeout', 0.5, ParameterDescriptor(type=ParameterType.PARAMETER_DOUBLE, description='Timeout (sec) after which Twist/Joy commands are considered stale', ))
@@ -864,15 +870,16 @@ class StretchDriver(Node):
         # Add a callback for updating parameters
         self.add_on_set_parameters_callback(self.parameter_callback)
         self.diagnostics = StretchDiagnostics(self, self.robot)
-        self.switch_to_navigation_mode_service = self.create_service(Trigger, '/switch_to_navigation_mode', self.navigation_mode_service_callback, callback_group=self.main_group)
-        self.switch_to_position_mode_service = self.create_service(Trigger, '/switch_to_position_mode', self.position_mode_service_callback, callback_group=self.main_group)
-        self.switch_to_trajectory_mode_service = self.create_service(Trigger, '/switch_to_trajectory_mode', self.trajectory_mode_service_callback, callback_group=self.main_group)
-        self.switch_to_gamepad_mode_service = self.create_service(Trigger, '/switch_to_gamepad_mode', self.gamepad_mode_service_callback, callback_group=self.main_group)
-        self.activate_streaming_position_service = self.create_service(Trigger, '/activate_streaming_position', self.activate_streaming_position_service_callback, callback_group=self.main_group)
-        self.deactivate_streaming_position_service = self.create_service(Trigger, '/deactivate_streaming_position', self.deactivate_streaming_position_service_callback, callback_group=self.main_group)
+        if not self.head_only:
+            self.switch_to_navigation_mode_service = self.create_service(Trigger, '/switch_to_navigation_mode', self.navigation_mode_service_callback, callback_group=self.main_group)
+            self.switch_to_position_mode_service = self.create_service(Trigger, '/switch_to_position_mode', self.position_mode_service_callback, callback_group=self.main_group)
+            self.switch_to_trajectory_mode_service = self.create_service(Trigger, '/switch_to_trajectory_mode', self.trajectory_mode_service_callback, callback_group=self.main_group)
+            self.switch_to_gamepad_mode_service = self.create_service(Trigger, '/switch_to_gamepad_mode', self.gamepad_mode_service_callback, callback_group=self.main_group)
+            self.activate_streaming_position_service = self.create_service(Trigger, '/activate_streaming_position', self.activate_streaming_position_service_callback, callback_group=self.main_group)
+            self.deactivate_streaming_position_service = self.create_service(Trigger, '/deactivate_streaming_position', self.deactivate_streaming_position_service_callback, callback_group=self.main_group)
+            self.home_the_robot_service = self.create_service(Trigger, '/home_the_robot', self.home_the_robot_callback, callback_group=self.main_group)
+            self.stow_the_robot_service = self.create_service(Trigger, '/stow_the_robot', self.stow_the_robot_callback, callback_group=self.main_group)
         self.stop_the_robot_service = self.create_service(Trigger, '/stop_the_robot', self.stop_the_robot_callback, callback_group=self.main_group)
-        self.home_the_robot_service = self.create_service(Trigger, '/home_the_robot', self.home_the_robot_callback, callback_group=self.main_group)
-        self.stow_the_robot_service = self.create_service(Trigger, '/stow_the_robot', self.stow_the_robot_callback, callback_group=self.main_group)
         self.runstop_service = self.create_service(SetBool, '/runstop', self.runstop_service_callback, callback_group=self.main_group)
         self.get_joint_states = self.create_service(Trigger, '/get_joint_states', self.get_joint_states_callback, callback_group=self.main_group)
         self.self_collision_avoidance = self.create_service(SetBool, '/self_collision_avoidance', self.self_collision_avoidance_callback, callback_group=self.main_group)
@@ -888,7 +895,10 @@ class StretchDriver(Node):
         self.joint_trajectory_action = JointTrajectoryAction(self, self.action_server_rate)
         # Switch to mode:
         self.get_logger().debug('mode = ' + str(mode))
-        if mode == "position":
+        if self.head_only:
+            self.change_mode('position')
+            self.get_logger().info('Stationary mode accepts only head pan and tilt trajectories')
+        elif mode == "position":
             self.turn_on_position_mode()
         elif mode == "navigation":
             self.turn_on_navigation_mode()
@@ -914,7 +924,8 @@ def main():
             executor.shutdown()
             node.destroy_node()
     except (KeyboardInterrupt, ThreadServiceExit):
-        node.gamepad_teleop.stop()
+        if node.gamepad_teleop is not None:
+            node.gamepad_teleop.stop()
         node.robot.stop()
 
 

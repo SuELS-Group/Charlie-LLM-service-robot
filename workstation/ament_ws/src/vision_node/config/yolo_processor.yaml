@@ -1,5 +1,5 @@
 model:
-  path: /tmp/yolo11x-seg.pt
+  path: ~/.local/share/pg-llm-service-robot/models/vision/yolo11x-seg.pt
 runtime:
   device: cuda:0
 thresholds:

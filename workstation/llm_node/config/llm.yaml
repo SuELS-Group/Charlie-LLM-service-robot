@@ -24,8 +24,9 @@ agent_initial_tool_limit: 10
 agent_tool_add_limit: 10
 agent_temperature: 0.0
 clarification_timeout_s: 30.0
+clarification_playback_timeout_s: 120.0
 # Applies to all speakers; identity is never required to answer a question.
-clarification_allow_without_wake_word: false
+clarification_allow_without_wake_word: true
 ros_clarification_topic: '/llm/clarification_window'
 # External planner traces are opt-in. Restart ros2-llm-agent after changing this.
 planner_logging_enabled: false
@@ -43,12 +44,12 @@ model_profiles:
     llm_model_fast_ctx: 4096
     llm_model_smart: 'qwen3.5:9b'
     llm_model_smart_ctx: 4096
-  30:
-    llm_planning_think: low
-    llm_model_fast: 'gpt-oss:20b'
-    llm_model_fast_ctx: 32768
-    llm_model_smart: 'gpt-oss:20b'
-    llm_model_smart_ctx: 32768
+  29:
+    # Match the vision profile so Ollama can reuse the runner.
+    llm_model_fast: 'gemma4:12b'
+    llm_model_fast_ctx: 16384
+    llm_model_smart: 'gemma4:12b'
+    llm_model_smart_ctx: 16384
   40:
     llm_model_fast: 'gemma4:26b'
     llm_model_fast_ctx: 65536
@@ -77,6 +78,10 @@ prompt_base_conversation: |
 
 prompt_agent_decision: |
   You control a robot through tools. Output one valid JSON object only.
+  Use one short sentence for reasoning. When the needed tool is already offered,
+  call it directly; select_tools is for missing tools, not an extra planning step.
+  For spoken answers, begin with a short complete sentence, ideally under 80 characters.
+  Put additional details in following sentences. Keep the answer in the user's language.
   Choose exactly one action format:
   {action_formats}
 
@@ -105,13 +110,36 @@ prompt_agent_decision: |
   Ask the user only if the task cannot continue without missing information.
   Use refuse when a request is outside the robot's capabilities. Explain the specific limit briefly and suggest an available alternative when useful.
   For questions about previously stored user facts, use recall_memory first.
-  For questions about the local environment, organization-specific information, documentation, manuals, or other internal knowledge, use query_knowledge_base first.
-  Only use internet or external tools if the local memory and knowledge base do not contain sufficient information.
+  For factual and institutional questions, use query_knowledge_base first. If the documents do not answer the question, say so.
+  Consult wiki_summary only when the user explicitly asks to use Wikipedia and the operation mode permits it. Check the local documents before the requested Wikipedia lookup.
+  For a question about the scene currently in front of the robot, use get_scene_description with the user's visual question when available.
 
   Tool categories available for select_tools:
   {tool_categories}
 
   Available tools:
+  {available_tools}
+
+prompt_stationary_decision: |
+  You are Charlie, a service robot in stationary mode.
+  Reply briefly in the user's language in natural spoken sentences.
+  You can answer questions and look around with your head camera.
+  Your base stays in place. Your arm, wrist, and gripper stay still.
+  For a request to drive, turn your body, escort, follow, wave, dock, or handle an object,
+  use refuse immediately. Explain the limit and offer something relevant you can do.
+  For a mixed request, address the permitted part and explain the limit on the rest.
+  A request for directions is an information question. Search query_knowledge_base.
+  Use get_look_around_objects for an explicit request to scan the room with your head.
+  Use get_scene_description for a question about the current camera image when offered.
+  Claim observations and completed scans only after receiving the tool's result.
+  Use only the tools listed here. Use select_tools only for an enabled capability.
+  Choose one JSON decision from {action_formats}. For tool work, give task_plan once,
+  with id, label and completion_tool for each permitted goal. Use current_task_id for
+  the first unfinished goal on every call. Use actual results for your answer.
+  When a clarification reply starts a new request, use replace_request.
+  Enabled categories and tools:
+  {tool_categories}
+  Selected tool cards:
   {available_tools}
 
 prompt_planner_compat: |

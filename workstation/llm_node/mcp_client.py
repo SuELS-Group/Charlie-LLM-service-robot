@@ -139,7 +139,8 @@ class MCPClient:
                 if self._operation_in_progress or self._reconnecting or self._call_lock.locked():
                     consecutive_failures = 0
                     continue
-                await asyncio.wait_for(self.call_tool('ping', {}), timeout=float(config.mcp_health_check_timeout_s), )
+                if not await asyncio.wait_for(self.client.ping(), timeout=float(config.mcp_health_check_timeout_s)):
+                    raise RuntimeError('MCP ping returned an invalid response')
                 consecutive_failures = 0
             except asyncio.CancelledError:
                 break

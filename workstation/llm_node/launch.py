@@ -68,6 +68,10 @@ def main() -> None:
         executor_thread.start()
         user_context = UserContext(mcp_client=mcp_client, llm_node=llm_node)
         llm_node.user_context = user_context
+        try:
+            user_context.llm.warmup(config.llm_model_fast, config.llm_model_fast_ctx)
+        except Exception as exc:
+            log.warning(f'Planner warmup failed; the first request may need model loading: {exc}')
         log.info(f'LLM side ready: tools={len(llm_tools)}, user_in={config.ros_subscriber}, '
                  f'user_out={config.ros_communication_publisher}')
         while True:

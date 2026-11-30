@@ -186,7 +186,8 @@ async def test_retrieval_is_not_announced_as_raw_data(tool):
                            'parameters': [{'name': 'query', 'type': 'str', 'required': True}]}])
     agent = Agent(RetrievalLLM(), catalog, RetrievalExecutor(), telemetry=PlannerTelemetryClient(enabled=False))
     announcements = []
-    status, answer, _, _ = await agent.run(ExecutionContext(user_request='Where is the lab?'), {'announce': announcements.append})
+    request = 'Do you remember where the lab is?' if tool == 'recall_memory' else 'Where is the lab?'
+    status, answer, _, _ = await agent.run(ExecutionContext(user_request=request), {'announce': announcements.append})
     assert status == ExecutionStatus.SUCCESS
     assert answer == 'The lab is upstairs.'
     assert announcements == []

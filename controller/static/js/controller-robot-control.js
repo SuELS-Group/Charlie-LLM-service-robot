@@ -71,11 +71,7 @@ function setRobotControlModeBadge(mode) {
 
 function buildRobotControlSocketUrl(connection) {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const params = new URLSearchParams({
-        robot_id: connection.robot_id,
-        ros_domain_id: String(connection.ros_domain_id),
-    });
-    return `${protocol}://${connection.host}:${connection.port}${connection.path}?${params.toString()}`;
+    return `${protocol}://${window.location.host}/ws/machines/${encodeURIComponent(connection.robot_id)}/robot-control`;
 }
 
 function isRobotControlSocketOpen() {

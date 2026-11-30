@@ -65,6 +65,31 @@ def driver_modules(monkeypatch):
     return loaded
 
 
+@pytest.mark.parametrize('joints,multi_joints,accepted', [
+    (['joint_head_pan', 'joint_head_tilt'], [], True),
+    (['joint_head_pan', 'joint_lift'], [], False),
+    (['translate_mobile_base'], [], False),
+    (['joint_head_pan'], ['position'], False),
+])
+def test_stationary_trajectory_admission(driver_modules, joints, multi_joints, accepted):
+    from control_msgs.action import FollowJointTrajectory
+    from rclpy.action import GoalResponse
+
+    _, module = driver_modules
+    server = module.JointTrajectoryAction.__new__(module.JointTrajectoryAction)
+    server.node = Mock(head_only=True)
+    server.node.get_clock.return_value.now.return_value = Time(seconds=2)
+    previous_time = Time(seconds=1).to_msg()
+    server.last_goal_time = previous_time
+    server._goal_handle = None
+    goal = FollowJointTrajectory.Goal()
+    goal.trajectory.joint_names = joints
+    goal.multi_dof_trajectory.joint_names = multi_joints
+    assert server.goal_cb(goal) == (GoalResponse.ACCEPT if accepted else GoalResponse.REJECT)
+    if not accepted:
+        assert server.last_goal_time is previous_time
+
+
 @pytest.mark.parametrize('axis', ['arm', 'lift'])
 def test_real_command_group_owns_contact_since_its_current_command(driver_modules, axis):
     groups, _ = driver_modules

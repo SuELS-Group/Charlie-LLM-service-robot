@@ -164,6 +164,9 @@ function getDisplayedSession(state) {
 
 async function discoverPlannerTarget() {
     const params = new URLSearchParams(window.location.search);
+    const machineId = params.get('machine');
+    if (machineId) return {machineId};
+    // Existing links with an explicit host/port still connect to that endpoint.
     const host = params.get('host');
     const port = Number(params.get('port') || DEFAULT_PLANNER_PORT);
     if (host) {
@@ -180,11 +183,14 @@ async function discoverPlannerTarget() {
     if (!workstation) {
         throw new Error('No workstation host configured');
     }
-    return {host: workstation.host, port};
+    return params.has('port') ? {host: workstation.host, port} : {machineId: workstation.id};
 }
 
 function plannerWebSocketUrl(target) {
     const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    if (target.machineId) {
+        return `${protocol}://${window.location.host}/ws/machines/${encodeURIComponent(target.machineId)}/planner`;
+    }
     return `${protocol}://${target.host}:${target.port}/ws/planner`;
 }
 

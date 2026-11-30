@@ -4,13 +4,17 @@ import re
 from typing import Any, Dict, Iterable, List, Sequence
 
 from workstation_common import get_logger
+from workstation_common.operation_mode import STATIONARY, STATIONARY_TOOLS, operation_mode
 
 from models import ToolCall, ToolSpec
 from decision_contract import arguments_schema, validation_error
-from knowledge_grounding import information_question
+from knowledge_grounding import information_question, scene_question
 
 log = get_logger('llm.tools')
 TOOL_SEARCH_WORDS = {
+    'current_time': {'uhrzeit', 'spät', 'time', 'clock'},
+    'current_date': {'datum', 'date'},
+    'wiki_summary': {'wikipedia', 'wiki'},
     'query_knowledge_base': {'wissen', 'information', 'informationen', 'versicherung', 'krankenversicherung',
         'insurance', 'university', 'universität', 'office', 'büro', 'opening', 'öffnungszeiten', 'verfahren'},
     'turn_to_relative': {'drehe', 'drehen', 'dreh', 'dreht', 'turn', 'rotate'},
@@ -33,6 +37,8 @@ class ToolCatalog:
 
     def __init__(self, tools: Sequence[Dict[str, Any]]):
         self.tools = [self._spec(tool) for tool in tools if isinstance(tool, dict) and tool.get('name')]
+        if operation_mode() == STATIONARY:
+            self.tools = [tool for tool in self.tools if tool.name in STATIONARY_TOOLS]
         self.by_name = {tool.name: tool for tool in self.tools}
         self.by_category: Dict[str, List[ToolSpec]] = {}
         for tool in self.tools:
@@ -56,8 +62,13 @@ class ToolCatalog:
 
     def initial_tools(self, request: str, limit: int = 10) -> List[ToolSpec]:
         selected = self.search(request, limit=limit)
-        if information_question(request) and 'query_knowledge_base' in self.by_name:
-            selected = [self.by_name['query_knowledge_base'], *[t for t in selected if t.name != 'query_knowledge_base']][:limit]
+        first = None
+        if scene_question(request):
+            first = 'get_scene_description'
+        elif information_question(request):
+            first = 'query_knowledge_base'
+        if first in self.by_name:
+            selected = [self.by_name[first], *[t for t in selected if t.name != first]][:limit]
         if selected:
             return self.expand(selected)
         return []

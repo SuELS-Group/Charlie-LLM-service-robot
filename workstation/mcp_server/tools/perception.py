@@ -1,5 +1,7 @@
 import json
 
+from mcp_server.call_state import request_language
+from mcp_server.config import scene_settings
 from mcp_server.decorators import ToolStatus, tool_result, tool_with_meta
 from mcp_server.ros_utils import STATUS_STOPPED, STATUS_SUCCESS, STATUS_TIMEOUT, call_service, response_message, response_status
 from workstation_common import get_logger
@@ -63,8 +65,8 @@ def _flatten_track_positions(tracks):
     'path': 'result.objects[]'}], )
 def get_look_around_objects() -> dict:
     """
-    Scan around and return objects with labels, coordinates, and distances.
-    Use for manipulation planning or explicit look-around requests.
+    Look around by sweeping the head camera while the body stays still.
+    Return detected objects with their labels, coordinates, and distances.
     """
     try:
         log.info('Starting look-around object scan')
@@ -174,17 +176,27 @@ def get_tracked_people(person: str = None, include_anonymous: bool = False, navi
 @tool_with_meta(announcement='{result.description}', wait_duration=8.0, provides=[{
     'state': 'scene_description',
     'path': 'result.description'}], )
-def get_scene_description() -> dict:
+def get_scene_description(question: str = '') -> dict:
     """
     Describe the current scene in short natural language.
     Use when the user wants a spoken scene summary instead of object coordinates.
+    Pass the user's visual question to focus on a detail such as the text on a visible sign.
     """
     try:
+        settings = scene_settings()
+        if settings is None or not settings.enabled:
+            return tool_result(ToolStatus.FAILURE, error={'code': 'VLM_DISABLED',
+                'message': 'Scene description is disabled or unavailable.', 'retryable': False})
         log.info('Requesting VLM scene description')
         request = VlmQuery.Request()
-        request.prompt = 'Describe what you see in 2-3 short spoken sentences. Name the key objects and people you notice. No markdown, no bullet points, no numbering, no obstacle analysis. Write as if speaking aloud.'
+        language = 'German' if request_language() == 'de' else 'English'
+        request.prompt = (f'Answer in {language} in one to three short spoken sentences using only the image. '
+                          'If a requested detail is unclear or text is illegible, say so. '
+                          'No markdown. ' + (f'Visual question: {question}' if question else 'Describe the scene in front of you.'))
         request.camera = 'head'
-        feedback = call_service('/vision_node/vlm_query', VlmQuery, request, timeout_sec=15.0)
+        # Allow the vision node its full inference timeout plus image capture and ROS transport.
+        timeout = float(settings.request.direct_query_timeout_seconds) + 5.0
+        feedback = call_service('/vision_node/vlm_query', VlmQuery, request, timeout_sec=timeout)
         status = response_status(feedback)
         if status == STATUS_TIMEOUT:
             return tool_result(ToolStatus.TIMEOUT, error={
@@ -193,8 +205,8 @@ def get_scene_description() -> dict:
                 'retryable': True})
         if status == STATUS_SUCCESS:
             description = feedback.response_text
-            if description:
-                return tool_result(ToolStatus.SUCCESS, result={'description': description})
+            if isinstance(description, str) and description.strip():
+                return tool_result(ToolStatus.SUCCESS, result={'description': description.strip()})
             return tool_result(ToolStatus.FAILURE, error={
                 'code': 'NO_RESPONSE',
                 'message': 'No description received',

@@ -23,7 +23,7 @@ from rclpy.qos import DurabilityPolicy, QoSHistoryPolicy, QoSProfile, QoSReliabi
 from robot_common import get_config, get_logger
 from robot_common.stop_control import issued_before_stop, stop_timestamp
 from robot_common.motion import MotionHelper
-from robot_common.study_policy import operation_mode
+from robot_common.operation_mode import STATIONARY, operation_mode
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 from tf2_geometry_msgs import do_transform_point
@@ -210,7 +210,7 @@ class CommandNode(Node):
             self.log.error('Driver stop was not acknowledged; use the operator/hardware stop')
 
     def _external_goal_callback(self, msg: PoseStamped):
-        if self.operation_mode == 'study':
+        if self.operation_mode != 'development':
             return
         if self._active_nav_action_goal is not None:
             return
@@ -223,7 +223,7 @@ class CommandNode(Node):
             self.log.info('Head already in navigation position')
 
     def _nav_status_callback(self, msg: GoalStatusArray):
-        if self._native_head_control:
+        if self.operation_mode == STATIONARY or self._native_head_control:
             return
         if not msg.status_list:
             return
@@ -259,8 +259,8 @@ class CommandNode(Node):
             pass
 
     def _set_follow_mode(self, target: str, distance: float):
-        if self.operation_mode == 'study':
-            return False, 'Following is not enabled in the study profile'
+        if self.operation_mode != 'development':
+            return False, f'Following is not enabled in the {self.operation_mode} profile'
         self.latest_global_stop = None
         follow_target = target.strip().lower()
         if not follow_target:
@@ -342,6 +342,8 @@ class CommandNode(Node):
         return ActionServer(self, action_type, action_name, execute_callback=execute_callback, goal_callback=self.navigation_goal_callback, cancel_callback=self.navigation_cancel_callback, callback_group=self.service_callback_group, )
 
     def navigation_goal_callback(self, _goal_request):
+        if self.operation_mode == STATIONARY:
+            return GoalResponse.REJECT
         if issued_before_stop(getattr(_goal_request, 'issued_at', 0.0), self._last_stop_time):
             return GoalResponse.REJECT
         if not self.use_nav2_action:

@@ -1,9 +1,12 @@
-"""Short deterministic safety/error messages; never invoke a model."""
+"""Short deterministic runtime messages; never invoke a model."""
 import re
 
 from .language import supported_language
 
 _MESSAGES = {
+    'stationary_scan_unavailable': ('I cannot look around right now.', 'Ich kann mich gerade nicht umsehen.'),
+    'stationary_capabilities': ('In stationary mode, I can answer questions and look around with my head camera.',
+                                'Im stationären Modus kann ich Fragen beantworten und mich mit der Kopfkamera umsehen.'),
     'clarify': ('What information should I use to continue?', 'Welche Information soll ich verwenden, um fortzufahren?'),
     'unsupported': ('I cannot carry out that request with my available capabilities.',
                     'Ich kann diesen Auftrag mit meinen verfügbaren Fähigkeiten nicht ausführen.'),
@@ -19,6 +22,9 @@ _MESSAGES = {
                     'Mein Akku ist kritisch niedrig. Bitte lade mich auf.'),
     'battery_update': ('My battery status has changed.', 'Mein Akkustatus hat sich geändert.'),
     'failed': ('I could not complete this request.', 'Ich konnte diesen Auftrag nicht abschließen.'),
+    'scene_unavailable': ('I cannot describe the current camera image right now.',
+                          'Ich kann das aktuelle Kamerabild gerade nicht beschreiben.'),
+    'wiki_unavailable': ('Wikipedia is unavailable for this request.', 'Für diese Anfrage steht Wikipedia nicht zur Verfügung.'),
     'invalid_action_arguments': ('I could not prepare this action correctly. I did not start this step.',
                                  'Ich konnte diese Aktion nicht korrekt vorbereiten. Diesen Schritt habe ich nicht gestartet.'),
     'object_state_check': ('My gripper state is unclear. Please tell me explicitly whether it is empty or I am holding an item.',
@@ -217,6 +223,10 @@ def result_failure_message(result, language='en'):
     data = result.result.get('result') if isinstance(result.result, dict) else {}
     data = data if isinstance(data, dict) else {}
     code = error.get('code')
+    if code == 'STATIONARY_ACTION_UNAVAILABLE':
+        return runtime_message('stationary_capabilities', language)
+    if code == 'STATIONARY_SCAN_UNAVAILABLE':
+        return runtime_message('stationary_scan_unavailable', language)
     if data.get('calibration_completed') is True and data.get('calibration_state_reset') is False:
         return runtime_message('calibration_state_sync_failed', language)
     if code == 'RECOVERY_REQUIRED' and error.get('execution_started') is False and not error.get('execution_uncertain'):
@@ -229,6 +239,8 @@ def result_failure_message(result, language='en'):
         return runtime_message('study_destination_disabled', language)
     if code in {'STUDY_PROFILE_NOT_READY', 'STUDY_PROFILE_UNAVAILABLE'}:
         return runtime_message('study_setup_required', language)
+    if result.tool_name == 'get_scene_description':
+        return runtime_message('scene_unavailable', language)
     recipient_messages = {'RECIPIENT_AMBIGUOUS':'recipient_ambiguous',
         'TARGET_PERSON_NOT_FOUND':'recipient_missing', 'NO_PERSON_FOUND':'recipient_missing',
         'RECIPIENT_NOT_CONFIRMED':'recipient_ambiguous',

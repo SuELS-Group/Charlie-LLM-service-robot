@@ -189,14 +189,18 @@ class SpeakerProcessor:
                              f'minimum is {self.min_duration_seconds:.2f}s')
         return duration_seconds
 
-    def embedding_from_int16(self, audio_int16: np.ndarray) -> tuple[np.ndarray, float]:
-        torch, _, encoder = self._load_ml_stack()
+    def _prepare_int16(self, audio_int16: np.ndarray) -> tuple[np.ndarray, float]:
         audio = np.asarray(audio_int16, dtype=np.int16)
         duration_seconds = self._validate_duration(audio.size)
         max_samples = int(self.max_duration_seconds * self.sample_rate)
         if max_samples > 0 and audio.size > max_samples:
             audio = audio[:max_samples]
             duration_seconds = float(audio.size) / float(self.sample_rate)
+        return audio, duration_seconds
+
+    def embedding_from_int16(self, audio_int16: np.ndarray) -> tuple[np.ndarray, float]:
+        audio, duration_seconds = self._prepare_int16(audio_int16)
+        torch, _, encoder = self._load_ml_stack()
         waveform = torch.from_numpy(audio.astype(np.float32) / 32768.0).unsqueeze(0)
         waveform = waveform.to(next(encoder.mods.parameters()).device)
         with torch.no_grad():
@@ -311,13 +315,14 @@ class SpeakerProcessor:
 
     def identify_int16(self, audio_int16: np.ndarray) -> IdentificationResult:
         try:
+            if not self.speakers:
+                _, duration_seconds = self._prepare_int16(audio_int16)
+                return IdentificationResult('unknown', 0.0, duration_seconds, False, reason='voice DB is empty')
             embedding, duration_seconds = self.embedding_from_int16(audio_int16)
         except ValueError as exc:
             return IdentificationResult('unknown', 0.0, 0.0, False, reason=str(exc))
         except Exception as exc:
             return IdentificationResult('unknown', 0.0, 0.0, False, reason=f'Embedding failed: {exc}')
-        if not self.speakers:
-            return IdentificationResult('unknown', 0.0, duration_seconds, False, reason='voice DB is empty')
         best_name = 'unknown'
         best_score = -1.0
         for name, entry in self.speakers.items():

@@ -199,6 +199,16 @@ class DiscoveryServerManager:
         state.adopted_pid = min(matches)
         return state.adopted_pid
 
+    @staticmethod
+    def _systemd_environment() -> Dict[str, str]:
+        env = os.environ.copy()
+        user_bus = Path(f"/run/user/{os.getuid()}/bus")
+        # A desktop launched with dbus-run-session can have a separate bus.
+        # Contact the user systemd manager on the login bus in that case.
+        if user_bus.is_socket():
+            env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={user_bus}"
+        return env
+
     def _start_systemd_unit(self, env: Dict[str, str]) -> Dict[str, Any]:
         unit = str(self._state.systemd_unit)
         self._state.log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -217,7 +227,10 @@ class DiscoveryServerManager:
                 command.append(f"--setenv={key}={env[key]}")
         command.extend(shlex.split(self._state.command))
         try:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=max(int(self.config.get("stop_timeout_seconds", 5)), 1), check=False, )
+            result = subprocess.run(
+                command, env=self._systemd_environment(), capture_output=True, text=True,
+                timeout=max(int(self.config.get("stop_timeout_seconds", 5)), 1), check=False,
+            )
         except Exception as exc:
             self._state.last_error = str(exc)
             return self.status()
@@ -238,10 +251,11 @@ class DiscoveryServerManager:
         if not unit:
             return
         with suppress(Exception):
-            subprocess.run(["systemctl",
-                            "--user",
-                            "stop",
-                            str(unit)], capture_output=True, text=True, timeout=max(int(self.config.get("stop_timeout_seconds", 5)), 1), check=False, )
+            subprocess.run(
+                ["systemctl", "--user", "stop", str(unit)],
+                env=self._systemd_environment(), capture_output=True, text=True,
+                timeout=max(int(self.config.get("stop_timeout_seconds", 5)), 1), check=False,
+            )
 
     def _build_state(self) -> DiscoveryServerProcess:
         port = discovery_port(self.config)

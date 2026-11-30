@@ -12,7 +12,12 @@ class YoloProcessor:
     LABEL_ALIASES = {'ball': {'sports ball', }, 'cup': {'wine glass', }, }
 
     def __init__(self, model_path, device, logger):
-        self.model_path = model_path
+        weights_path = Path(model_path).expanduser().resolve()
+        if not weights_path.is_file():
+            raise FileNotFoundError(
+                f'YOLO weights are missing at {weights_path}. '
+                'Run bash scripts/provision_vision_weights.sh to install the default weights.')
+        self.model_path = str(weights_path)
         self.device = device
         self.logger = logger.sub('yolo')
         self.conf_thres = float(config.thresholds.confidence)

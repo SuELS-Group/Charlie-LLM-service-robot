@@ -7,8 +7,39 @@ CONTROLLER_DIR="$PROJECT_DIR/controller"
 CONTROLLER_LOG="$CONTROLLER_DIR/config/logs/controller-startup.log"
 SERVER_URL="http://localhost:8080"
 
+usage() {
+    echo "Usage: ./scripts/start.sh [--headless | --desktop]"
+    echo "Over SSH or without a display, run the controller in this terminal. Desktop mode also opens the GUI applications."
+}
+
+if (( $# > 1 )); then usage >&2; exit 2; fi
+case "${1:-}" in
+    --help|-h) usage; exit 0 ;;
+    --headless) mode=headless ;;
+    --desktop) mode=desktop ;;
+    '')
+        if [[ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" || -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+            mode=headless
+        else
+            mode=desktop
+        fi ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+# A non-login SSH shell may not have the workstation's uv installation in PATH.
+if ! command -v uv >/dev/null && [[ -x "$HOME/.local/bin/uv" ]]; then
+    export PATH="$HOME/.local/bin:$PATH"
+fi
+
 echo "Starting controller server..."
 mkdir -p "$(dirname "$CONTROLLER_LOG")"
+if [[ "$mode" == headless ]]; then
+    echo "Controller in foreground on 127.0.0.1:8080. Press Ctrl+C to stop."
+    cd "$CONTROLLER_DIR"
+    uv run python -u server.py --host 127.0.0.1 2>&1 | tee -a "$CONTROLLER_LOG"
+    exit
+fi
+
 gnome-terminal --tab --title="Controller Server" -- bash -c '
     set -o pipefail
     cd "$1" || exit 1

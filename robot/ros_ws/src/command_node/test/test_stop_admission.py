@@ -10,15 +10,17 @@ from command_node.command_node import CommandNode
 
 
 def test_navigation_rejects_pre_stop_goals_but_accepts_fresh_ones():
-    node = SimpleNamespace(_last_stop_time=100, use_nav2_action=True, log=Mock(),
+    node = SimpleNamespace(operation_mode='development', _last_stop_time=100, use_nav2_action=True, log=Mock(),
         _driver_stop_confirmed=True, _head_motion=SimpleNamespace(has_pending_motion=lambda: False),
         _nav_wait_lock=threading.Lock(), _active_nav_action_goal=None, current_nav_goal_handle=None, _base_lease_id='', _lease_request_pending=False, _lease_request_uncertain=False)
     assert CommandNode.navigation_goal_callback(node, SimpleNamespace(issued_at=90)) == GoalResponse.REJECT
     assert CommandNode.navigation_goal_callback(node, SimpleNamespace(issued_at=110)) == GoalResponse.ACCEPT
+    node.operation_mode = 'stationary'
+    assert CommandNode.navigation_goal_callback(node, SimpleNamespace(issued_at=110)) == GoalResponse.REJECT
 
 
 def node():
-    n = SimpleNamespace(_last_stop_time=100, use_nav2_action=True, log=Mock(),
+    n = SimpleNamespace(operation_mode='development', _last_stop_time=100, use_nav2_action=True, log=Mock(),
         _nav_wait_lock=threading.Lock(), _active_nav_action_goal=None, current_nav_goal_handle=None,
         _active_nav2_action_goal=None, _driver_stop_confirmed=True, _driver_stop_generation=0,
         _nav_goal_generation=0,
