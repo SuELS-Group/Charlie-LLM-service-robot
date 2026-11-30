@@ -11,7 +11,7 @@ Configuration paths below are relative to the repository root. Restart affected 
 | `controller/config/nodes.json` | Services, commands, dependencies, and workspace packages |
 | `controller/config/dds_discovery_servers.json` | Discovery-server address, port, and profiles |
 
-Configure the robot and workstation on the same private network with matching ROS domain IDs. Permit SSH and DDS traffic between them, including the configured discovery-server port. The supplied machine pairs use workstation/robot addresses `.50`/`.52` and `.49`/`.51` on `192.168.50.0/24`.
+Configure the robot and workstation on the same private network with matching ROS domain IDs. Permit SSH and DDS traffic between them, including the configured discovery-server port.
 
 The robot's fixed control address belongs on its external USB Wi-Fi adapter, with autoconnect enabled and power saving disabled. Ethernet uses DHCP for installation. Keep the machine configuration and DDS profile interface allowlists consistent with the chosen addresses.
 
@@ -28,8 +28,8 @@ Generated services select the production discovery profile. For a manually start
 
 ```bash
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
-export ROS_DOMAIN_ID=42
-export ROS_DISCOVERY_SERVER=192.168.50.50:30000
+export ROS_DOMAIN_ID='<configured-domain-id>'
+export ROS_DISCOVERY_SERVER='<discovery-host>:<port>'
 export ROS_SUPER_CLIENT=FALSE
 export FASTRTPS_DEFAULT_PROFILES_FILE="$PWD/controller/config/fastdds_discovery_profiles.xml"
 export FASTDDS_DEFAULT_PROFILES_FILE="$FASTRTPS_DEFAULT_PROFILES_FILE"
@@ -62,13 +62,25 @@ Leave that terminal open and connect the RDP client to `localhost:13389`.
 | `workstation/ament_ws/src/<package>/config/` | Speech, vision, and other workstation nodes |
 | `robot/ros_ws/src/<package>/config/` | Robot actions, cameras, playback, and hardware services |
 
-Model profiles select settings according to available GPU memory. Pull replacement models in Ollama before selecting them. The controller also exposes configuration dialogs for supported nodes.
+The planner, vision-language processor and transcriber select YAML profiles based on total installed VRAM. Set `CHARLIE_VRAM_BUDGET_GIB` in the workstation service environment to cap profile selection. Workstation setup pulls the selected Ollama models.
+
+Provision the Qwen models, Python environments and voice profile specified in the speech YAML files. The speech fallbacks are Whisper large-v3 and Piper.
+
+To disable speaker identification, set `CHARLIE_SPEAKER_IDENTIFICATION=0` for both `ros2-voice-identity` and `ros2-transcriber` and restart them.
+
+Set `enabled: false` in `workstation/ament_ws/src/vision_node/config/vlm_processor.yaml` to disable scene descriptions. The `auto` setting controls background descriptions of tracked objects. After editing the YAML, rebuild `vision_node` and restart vision and the LLM agent.
 
 External planner logging is disabled by default. To enable it, configure `planner_logging_endpoint`, set `planner_logging_enabled`, and supply `CHARLIE_PLANNER_LOGGING_API_KEY` outside the repository. Planner traces can contain user requests and tool results.
+
+## Stationary mode
+
+For a stationary deployment, set `ROBOT_OPERATION_MODE=stationary` in the service environments on both hosts. The driver accepts head pan and tilt only. Keep standalone teleoperation and other direct motor controls off. The default `development` mode permits mobile operation.
 
 ## Local knowledge
 
 The searchable sources are UTF-8 `.txt` files in `controller/config/knowledge/`. Use the controller's **Knowledge Base** page to manage them and monitor indexing. Keep documents short, current, and limited to information the robot should answer from.
+
+Standalone factual questions search the local documents first. Wikipedia lookup requires an explicit request and a mode that permits external sources.
 
 The administration CLI uses the workstation Python environment and writes JSON to stdout:
 
