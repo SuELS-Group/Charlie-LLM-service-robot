@@ -14,16 +14,16 @@ def local_knowledge_mode():
 MESSAGES = {
     'no_evidence': ('I found no information in my local documents that answers that question.',
                     'Dazu habe ich in meinen lokalen Unterlagen keine passende Antwort gefunden.'),
-    'conflict': ('My documents give conflicting information. Please check with the International Office.',
-                 'Meine Unterlagen enthalten widersprüchliche Angaben. Bitte frage im International Office nach.'),
+    'conflict': ('My documents give conflicting information.',
+                 'Meine Unterlagen enthalten widersprüchliche Angaben.'),
     'unavailable': ('I cannot access my local information right now. Please try again later.',
                      'Ich kann gerade nicht auf meine lokalen Informationen zugreifen. Bitte versuche es später erneut.'),
     'outdated': ('My knowledge index no longer matches the current documents. It needs updating before I can answer.',
                   'Mein Wissensindex passt nicht mehr zu den aktuellen Unterlagen. Er muss vor einer Antwort aktualisiert werden.'),
-    'unapproved': ('The local information has not yet been approved for this study. Please ask the International Office.',
-                    'Die lokalen Informationen sind für diese Studie noch nicht freigegeben. Bitte frage im International Office nach.'),
-    'unsupported': ('I could not find sufficient source support for an answer. Please ask the International Office.',
-                     'Ich konnte keine ausreichend belegte Antwort ermitteln. Bitte frage im International Office nach.'),
+    'unapproved': ('The local information has not been approved for answering questions yet.',
+                   'Die lokalen Informationen sind noch nicht für Antworten freigegeben.'),
+    'unsupported': ('I could not find enough information to give a reliable answer.',
+                    'Ich habe keine ausreichenden Informationen für eine verlässliche Antwort gefunden.'),
 }
 
 

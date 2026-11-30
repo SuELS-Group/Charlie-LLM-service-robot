@@ -6,7 +6,10 @@ Exact source membership is a narrower, deterministic guarantee, not entailment.
 import re
 from time import monotonic
 
+from workstation_common.interaction import addressed_text, request_body
 from workstation_common.knowledge_policy import local_knowledge_mode, knowledge_message
+from workstation_common.operation_mode import STATIONARY, operation_mode
+from stationary_requests import stationary_request_kind
 
 KNOWLEDGE_TOOLS = frozenset({'query_knowledge_base', 'wiki_summary'})
 
@@ -52,20 +55,108 @@ uncertainty message. Keep reasoning short. A retrieval alone is not an answered 
 '''
 
 
+def scene_question(text):
+    """Only route a standalone request about the current view directly to the head camera."""
+    query = addressed_text(text)
+    return bool(re.fullmatch(
+        r'(?:(?:bitte|please) )?(?:'
+        r'was (?:siehst du|kannst du sehen|kannst du (?:gerade |vor dir )sehen)(?: gerade| jetzt| vor dir| hier)*'
+        r'|was (?:ist|befindet sich) (?:gerade )?vor dir(?: zu sehen)?'
+        r'|what (?:do|can) you see(?: right now| now| in front of you| around you)*'
+        r'|what(?: s| is) in front of you(?: right now)?'
+        r'|(?:beschreib[e]?|kannst du)(?: mir)?(?: bitte)? (?:die szene|deine umgebung|das kamerabild)'
+        r'(?: vor dir)?(?: beschreiben)?'
+        r'|(?:can you |could you )?describe (?:the (?:current )?scene|your surroundings|what you see)(?: in front of you)?'
+        r'|(?:was|welche (?:raum)?nummer|welcher text) steht auf (?:dem|diesem) (?:raum|tür)?schild(?: vor dir)?'
+        r'|(?:what(?: s| is)? (?:written )?on|what (?:room )?number is on) (?:this|that|the) (?:room |door )?sign'
+        r'|what does (?:this|that|the) (?:room |door )?sign say'
+        r')(?: bitte| please)?', query))
+
+
+def wikipedia_source_requested(text):
+    """Require the user to name Wikipedia as a source, including in a short follow-up."""
+    body = re.sub(r'"[^"]*"|„[^“”]*[“”]|“[^”]*”|(?<!\w)\'[^\']*\'(?!\w)', ' ', request_body(text))
+    query = addressed_text(body)
+    if not re.search(r'\bwiki(?:pedia)?\b', query):
+        return False
+    if re.search(r'\b(?:nicht|kein\w*|ohne|not|don t|dont|no|never|avoid|without)\b.{0,60}\bwiki(?:pedia)?\b'
+                 r'|\bwiki(?:pedia)? (?:bitte |dafür |dabei )*(?:nicht|vermeiden|ausschließen)\b', query):
+        return False
+    for clause in re.split(r'[.!?;\n]+', body):
+        words = addressed_text(clause)
+        if re.fullmatch(r'(?:bitte |please )?wiki(?:pedia)?(?: bitte| please)?', words):
+            return True
+        # A statement such as "I read this on Wikipedia" does not request a lookup.
+        if not re.match(r'(?:(?:bitte|please) )?(?:w(?:as|ie|er|o|ann|arum|elche\w*)|what|which|where|who|'
+                        r'when|how|why|can|could|would|kannst|könntest|ich möchte|i would like|'
+                        r'sag\w*|tell|erkläre?|explain|steht|lies|schlag\w*|schau\w*|such\w*|find\w*|'
+                        r'recherchier\w*|fass\w*|summari[sz]e|read|look|consult|check|search|use|'
+                        r'durchsuche?|nutze?|benutze?|verwende?|befrage?|frage?)\b', words):
+            continue
+        if re.search(r'\b(?:laut|anhand von|according to|using|via|consult|check|search|use|durchsuche?|'
+                     r'nutze?|benutze?|verwende?|befrage?|frage?|sagt|schreibt) (?:bitte |der |die |the )*wiki(?:pedia)?\b'
+                     r'|\bwhat does wiki(?:pedia)? say\b', words):
+            return True
+        source = re.search(r'\b(?:auf|bei|in|aus|on|from) (?:der |the )?wiki(?:pedia)?\b'
+                           r'|\bwiki(?:pedia)? (?:article|artikel|eintrag)\b', words)
+        if source and re.search(r'\b(?:look|find\w*|read|summari[sz]e|check|search|nachschlagen|schlag\w*|'
+                                r'nachsehen|schau\w*|such\w*|recherchier\w*|fass\w*|steht|lies)\b', words):
+            return True
+    return False
+
+
+def wikipedia_allowed(context):
+    if local_knowledge_mode():
+        return False
+    for text in [*(reply['answer'] for reply in reversed(context.followups)), context.user_request]:
+        if re.search(r'\bwiki(?:pedia)?\b', request_body(text), re.I):
+            return wikipedia_source_requested(text)
+    return False
+
+
 def information_question(text):
-    text = re.sub(r'\[User[^]]*\]', '', text, flags=re.I).lower()
-    if re.search(r'\b(calibrat\w*|kalibrier\w*|stow|verstaue\w*|fahre?|fahr|drive|give|gib|take|nimm|greif\w*|drop|wirf|dock\w*)\b', text):
+    stationary = operation_mode() == STATIONARY
+    if stationary and stationary_request_kind(text):
         return False
-    if re.search(r'\b(batter\w*|akku\w*|charging|lad\w*|waypoints?|wegpunkte?|greifer|gripper)\b', text):
+    text = request_body(text).casefold()
+    if scene_question(text):
         return False
-    if (re.search(r'\b(time|date|datum|uhrzeit)\b', text) and
-            re.search(r'\b(today|heute|jetzt|aktuell\w*|current)\b|what time is it|what.?s the date|what is the date', text)):
+    clauses = re.split(r'\s+(?:und|and)(?: dann| then)?\s+|[.!?;]\s+', text)
+    if len(clauses) > 1 and any(scene_question(clause) for clause in clauses):
         return False
-    if re.search(r'wie spät ist es|wie viel uhr ist es', text):
+    if stationary and len(clauses) == 1 and re.match(r'(?:(?:can|could|would) you )?(?:please )?'
+            r'(?:(?:give|tell) (?:me|us) (?:walking )?directions|(?:walk|guide|talk) (?:me|us) through)\b', text):
+        return True
+    if re.match(r'(?:please |bitte )?(?:say|repeat|sag[e]?|wiederhole)\s+["„“\'‘]', text):
         return False
-    if re.search(r'how are you|wie geht|what can you|was kannst du|who are you|wer bist du|your name|wie heißt du|remember|erinner|merk dir|merke dir', text):
+    for clause in clauses:
+        # "How can I move to Germany?" is procedural; "Can you move?" addresses the robot.
+        if re.search(r'\b(i|we|ich|wir)\b', clause) and not re.search(r'\b(you|your|du|dich|dir|dein\w*)\b', clause):
+            continue
+        if re.search(r'\b(calibrat\w*|kalibrier\w*|stow|verstaue\w*|fahre?|drive|turn|drehe?|move|navigate|'
+                     r'give(?! me (?:some |more )?(?:info\w*|details))|gib(?! mir (?:bitte )?(?:info\w*|auskunft))|'
+                     r'take (?:me|this|the (?:item|object))|nimm|greif\w*|drop|wirf|dock\w*|'
+                     r'speak|sprich|wiederhole|repeat|look around|schau\w* dich um|wave|(?:zu)?wink\w*|'
+                     r'dance|tanz\w*|follow me|folge mir|bring(?:e)? (?:me|mir)|pick up|hebe? auf)\b', clause):
+            return False
+    if re.search(r'\b(batter\w*|akku\w*|charging|lade(?:stand|zustand|status|station)\w*|waypoints?|wegpunkte?|greifer|gripper)\b', text):
         return False
-    return bool(re.search(r'\b(what|where|when|why|who|which|how|wer|was|wo|wann|warum|wie|welche\w*|erklär\w*|explain)\b|tell me about|sag mir|informiere mich|\?', text))
+    if re.search(r'\b(?:what time is it|what day is (?:it|today)|wie spät ist es|wie ?viel uhr ist es|'
+                 r'welche[nrs]? (?:datum|tag) (?:haben wir|ist heute)|(?:current|aktuelle[s]?) (?:time|date|datum|uhrzeit)|'
+                 r'sag mir die uhrzeit|tell me the time)\b|'
+                 r'\bwhat(?: is|[’\']s) (?:the (?:time|date)|today[’\']s date)(?: today| now)?\s*[?!.]*$', text):
+        return False
+    if re.search(r'\b(weather|wetter|temperatur draußen|temperature outside|forecast|vorhersage)\b', text):
+        return False
+    if re.search(r'how are you|wie geht es dir|wie geht.s dir|what can you do|was kannst du(?: tun|[?!.]*$)|who are you|'
+                 r'wer bist du|(?:my|your) name|wie heiße? ich|wie heißt du|remember|erinner|merke? dir|'
+                 r'(?:do|can) you (?:see|hear)|wie siehst du das|siehst du|hörst du|kannst du mich hören|'
+                 r'what do you know about me|was weißt du über mich', text):
+        return False
+    return bool(re.search(r'\b(what|where|when|why|who|whom|which|how|wer|was|wo|wann|warum|wie|'
+                          r'welche\w*|erklär\w*|explain|kann ich|muss ich|can i|do i)\b|tell me about|'
+                          r'sag mir|informiere mich|gib mir (?:auskunft|info\w*)|give me (?:some )?info\w*|\?', text)
+                or wikipedia_source_requested(text))
 
 
 def strict_request(context):

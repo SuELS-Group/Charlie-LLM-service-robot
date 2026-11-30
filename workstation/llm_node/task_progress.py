@@ -97,7 +97,10 @@ def record_result(context, call, result, fact_tools):
         return
     task['evidence'].append({'tool': call.name, 'args': call.args, 'status': result.status.value,
         'result_index': len(context.previous_results) - 1})
-    if result.success and task['completion_tool'] in KNOWLEDGE_TOOLS and call.name in KNOWLEDGE_TOOLS:
+    if task['completion_tool'] == 'wiki_summary' and call.name == 'query_knowledge_base':
+        # Checking local documents is a prerequisite. The user explicitly asked for the Wikipedia source.
+        task['status'] = 'in_progress'
+    elif result.success and task['completion_tool'] in KNOWLEDGE_TOOLS and call.name in KNOWLEDGE_TOOLS:
         task['status'] = 'needs_answer'
         data = result.result.get('result', {}) if isinstance(result.result, dict) else {}
         task['evidence_status'] = data.get('evidence_status', 'retrieved') if isinstance(data, dict) else 'retrieved'

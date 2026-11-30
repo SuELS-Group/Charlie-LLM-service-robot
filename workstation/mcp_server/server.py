@@ -13,7 +13,7 @@ from workstation_common import configure_logging, get_logger
 configure_logging(stream='stderr')
 from mcp_server.decorators import TOOL_REGISTRY
 from mcp_server.ros_utils import get_node
-from mcp_server.study_policy import mode, query_policy
+from mcp_server.study_policy import registry_view
 
 log = get_logger('mcp.server')
 for logger_name in ('mcp', 'mcp.server', 'mcp.server.fastmcp', 'fastmcp', 'mcp.server.server'):
@@ -28,19 +28,12 @@ if not rclpy.ok():
     rclpy.init()
 _ros_node = get_node()
 log.info('Shared ROS node ready')
-mcp = FastMCP(name='llm-tools', instructions=('Robot control server with tools for navigation, manipulation, '
-                                              'perception, face recognition, time/date and communication. Use get_tools_registry to discover tools.'), )
+mcp = FastMCP(name='llm-tools', instructions='Use get_tools_registry to discover the capabilities enabled for this deployment.')
 excluded_files = {'__init__.py'}
 tool_modules: dict[str, ModuleType] = {}
 
 
 def discover_and_import_tools() -> None:
-    allowed = None
-    if mode() == 'study':
-        summary, error = query_policy()
-        if error:
-            raise RuntimeError(error[1])
-        allowed = set(summary.get('allowed_tools') or [])
     tools_dir = Path(__file__).parent / 'tools'
     for py_file in sorted(tools_dir.glob('*.py')):
         if py_file.name in excluded_files:
@@ -51,21 +44,14 @@ def discover_and_import_tools() -> None:
             module = importlib.import_module(full_module)
             tool_modules[module_name] = module
             log.info(f'Loaded tool module {module_name}')
-            for tool_name, tool_meta in list(TOOL_REGISTRY.items()):
-                if allowed is not None and tool_name not in allowed:
-                    continue
-                if not hasattr(module, tool_name):
-                    continue
-                wrapped_fn = getattr(module, tool_name)
-                if not callable(wrapped_fn):
-                    continue
-                try:
-                    mcp.tool(name=tool_name, description=tool_meta.get('description', ''))(wrapped_fn)
-                except Exception:
-                    pass
         except Exception as exc:
             log.exception(f'Failed to load tool module {module_name}: {exc}')
-    log.info(f'Registered {len(TOOL_REGISTRY)} tools')
+    enabled = registry_view(TOOL_REGISTRY)
+    for spec in enabled:
+        name = spec['name']
+        module = tool_modules[spec['meta']['category']]
+        mcp.tool(name=name, description=spec['description'])(getattr(module, name))
+    log.info(f'Registered {len(enabled)} tools')
 
 
 discover_and_import_tools()

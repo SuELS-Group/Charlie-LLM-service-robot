@@ -36,13 +36,17 @@ def monitor_message(raw):
     return None
 
 
-def addressed_text(text):
+def request_body(text):
+    """Remove the speaker label and wake word, preserving the actual question."""
     text = re.sub(r'^\s*\[User\s+[^\]]+\]\s*:\s*', '', text, flags=re.IGNORECASE)
     # ASR commonly retains greetings and repeated wake words. Strip only the
     # address at the beginning, preserving the actual request/answer.
-    text = re.sub(r'^\s*(?:(?:hey|hi|hallo|hello|ok|okay)[\s,:.!-]+)?'
-                  r'(?:charlie\b[\s,:.!-]*)+', '', text, flags=re.IGNORECASE)
-    return ' '.join(re.findall(r'\w+', text.casefold()))
+    return re.sub(r'^\s*(?:(?:hey|hi|hallo|hello|ok|okay)[\s,:.!-]+)?'
+                  r'(?:charlie\b[\s,:.!-]*)+', '', text, flags=re.IGNORECASE).strip()
+
+
+def addressed_text(text):
+    return ' '.join(re.findall(r'\w+', request_body(text).casefold()))
 
 
 def is_bare_confirmation(text):
