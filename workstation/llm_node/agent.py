@@ -626,7 +626,10 @@ class Agent:
     async def _model_call_interruptibly(self, context, function, *args, timeout_s, **kwargs):
         if context.is_cancelled():
             return None
-        decision = self._decision_worker.submit(function, *args, **kwargs)
+        if inspect.iscoroutinefunction(function):
+            decision = asyncio.create_task(function(*args, **kwargs))
+        else:
+            decision = asyncio.wrap_future(self._decision_worker.submit(function, *args, **kwargs))
         deadline = asyncio.get_running_loop().time() + timeout_s
         try:
             while not decision.done():
@@ -635,7 +638,7 @@ class Agent:
                 remaining = deadline - asyncio.get_running_loop().time()
                 if remaining <= 0:
                     raise asyncio.TimeoutError()
-                await asyncio.sleep(min(.05, remaining))
+                await asyncio.wait((decision,), timeout=min(.05, remaining))
             return decision.result()
         finally:
             if not decision.done():
