@@ -104,7 +104,14 @@ def yaml_to_dict(path_to_yaml):
 
 def launch_setup(context, params, param_name_suffix=''):
     _config_file = LaunchConfiguration('config_file' + param_name_suffix).perform(context)
-    params_from_file = {} if _config_file == "''" else yaml_to_dict(_config_file)
+    params_from_file = {} if _config_file == "''" else (yaml_to_dict(_config_file) or {})
+    camera_name = LaunchConfiguration('camera_name' + param_name_suffix).perform(context)
+    quality = params_from_file.get('color.image_raw.jpeg_quality', params['color.image_raw.jpeg_quality'])
+    # Humble's compressed_image_transport declares these topic-derived keys,
+    # including the leading dot, when the RealSense color publisher starts.
+    params = {**params,
+              f'.{camera_name}.color.image_raw.jpeg_quality': quality,
+              f'.{camera_name}.color.image_rect_raw.jpeg_quality': quality}
     _output = LaunchConfiguration('output' + param_name_suffix)
     if os.getenv('ROS_DISTRO') == 'foxy':
         _output = context.perform_substitution(_output)

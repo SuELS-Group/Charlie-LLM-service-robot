@@ -70,6 +70,8 @@ To disable speaker identification, set `CHARLIE_SPEAKER_IDENTIFICATION=0` for bo
 
 Set `enabled: false` in `workstation/ament_ws/src/vision_node/config/vlm_processor.yaml` to disable scene descriptions. The `auto` setting controls background descriptions of tracked objects. After editing the YAML, rebuild `vision_node` and restart vision and the LLM agent.
 
+On a bandwidth-limited robot link, set `STRETCH_CAMERA_JPEG_QUALITY` in the `ros2-camera.service` environment and restart that service. It overrides the configured head and gripper color JPEG quality at camera startup. Values range from 1 to 100. Lower values send smaller frames at the configured capture resolution and frame rate.
+
 External planner logging is disabled by default. To enable it, configure `planner_logging_endpoint`, set `planner_logging_enabled`, and supply `CHARLIE_PLANNER_LOGGING_API_KEY` outside the repository. Planner traces can contain user requests and tool results.
 
 ## Stationary mode

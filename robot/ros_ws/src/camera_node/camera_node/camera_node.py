@@ -118,9 +118,12 @@ class CameraNode(Node):
                f'{camera_config.parameter_prefix}.saturation:={camera_config.saturation}',
                f'{camera_config.parameter_prefix}.sharpness:={camera_config.sharpness}',
                f'rgb_camera.enable_auto_white_balance:={str(config.realsense.enable_auto_white_balance).lower()}', ]
-        jpeg_quality = getattr(camera_config, 'jpeg_quality', None)
+        jpeg_quality = os.getenv('STRETCH_CAMERA_JPEG_QUALITY', getattr(camera_config, 'jpeg_quality', None))
         if jpeg_quality is not None:
-            cmd.append(f'color.image_raw.jpeg_quality:={int(jpeg_quality)}')
+            jpeg_quality = int(jpeg_quality)
+            if not 1 <= jpeg_quality <= 100:
+                raise ValueError('Color JPEG quality must be between 1 and 100')
+            cmd.append(f'color.image_raw.jpeg_quality:={jpeg_quality}')
         self.log.info(f'Launching {camera_config.name} realsense pipeline')
         return subprocess.Popen(cmd, preexec_fn=os.setsid if hasattr(os, 'setsid') else None)
 
