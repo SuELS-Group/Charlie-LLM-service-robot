@@ -62,6 +62,8 @@ def generate_launch_description():
         '--log-level',
         log_level], parameters=[{'use_sim_time': use_sim_time},
                                 {'autostart': autostart},
+                                # Allow the same discovery time as the navigation lifecycle manager.
+                                {'bond_timeout': 20.0},
                                 {'node_names': lifecycle_nodes}])
     # If the provided param file doesn't have slam_toolbox params, we must remove the 'params_file'
     # LaunchConfiguration, or it will be passed automatically to slam_toolbox and will not load
