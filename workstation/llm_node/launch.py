@@ -45,6 +45,7 @@ def process_and_respond(loop: asyncio.AbstractEventLoop, user_context: UserConte
 
 def main() -> None:
     log_summary(config, log, 'llm_model_fast', 'llm_model_fast_ctx', 'llm_model_smart', 'llm_model_smart_ctx',
+        'llm_rag_model', 'llm_rag_model_ctx', 'llm_rag_answer_with_planner', 'llm_rag_timeout_s',
         'llm_planning_timeout_s', 'llm_request_timeout_s', 'llm_planning_max_tokens',
         'llm_text_max_tokens', 'llm_planning_think')
     log.info('Starting LLM side')
@@ -68,10 +69,16 @@ def main() -> None:
         executor_thread.start()
         user_context = UserContext(mcp_client=mcp_client, llm_node=llm_node)
         llm_node.user_context = user_context
-        try:
-            user_context.llm.warmup(config.llm_model_fast, config.llm_model_fast_ctx)
-        except Exception as exc:
-            log.warning(f'Planner warmup failed; the first request may need model loading: {exc}')
+        models = [(config.llm_model_fast, config.llm_model_fast_ctx)]
+        if config.llm_rag_model:
+            models.append((config.llm_rag_model, config.llm_rag_model_ctx))
+            if config.llm_rag_answer_with_planner:
+                models.append((config.llm_model_smart, config.llm_model_smart_ctx))
+        for model, ctx in dict.fromkeys(models):
+            try:
+                user_context.llm.warmup(model, ctx)
+            except Exception as exc:
+                log.warning(f'Model warmup failed for {model}: {exc}')
         log.info(f'LLM side ready: tools={len(llm_tools)}, user_in={config.ros_subscriber}, '
                  f'user_out={config.ros_communication_publisher}')
         while True:

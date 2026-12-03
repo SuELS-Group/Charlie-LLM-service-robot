@@ -433,7 +433,7 @@ OLLAMA_SETUP_FAILED=false
 if ! model_names=$("$WORKSTATION_DIR/.venv/bin/python" "$PROJECT_ROOT/scripts/workstation_ollama_models.py"); then
   OLLAMA_SETUP_FAILED=true
   log_warning "GPU profile unavailable. Pulling the baseline models for offline use."
-  model_names=$'qwen3.5:9b\nqllama/multilingual-e5-base'
+  model_names=$'qwen3.5:9b\nqwen3.5:2b\nqllama/multilingual-e5-base'
 fi
 while IFS= read -r model_name; do
   log_substep "Pulling $model_name..."

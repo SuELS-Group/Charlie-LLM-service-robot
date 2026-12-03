@@ -1,5 +1,13 @@
 ollama_base_url: 'http://localhost:11434'
 ollama_keep_alive: '1h'
+# First pass for standalone document questions. An empty model name disables it.
+llm_rag_model: 'qwen3.5:2b'
+llm_rag_model_ctx: 8192
+# When true, Qwen checks answerability and the configured smart model selects
+# the answer with thinking off. When false, Qwen selects the answer in one call.
+llm_rag_answer_with_planner: true
+# Total time for both fast-path calls before handing the evidence to the planner.
+llm_rag_timeout_s: 5.0
 # Absolute per-decision budget and planning HTTP read timeout, including model
 # loading and prompt processing. Local models can exceed 30 s on the first turn.
 llm_planning_timeout_s: 120.0

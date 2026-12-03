@@ -30,7 +30,7 @@ class LLMClient:
         started = time.monotonic()
         self.planning_client.generate(model=model, prompt='', stream=False,
             keep_alive=config.ollama_keep_alive, options={'num_ctx': int(num_ctx)})
-        log.info(f'Planner model warm: {model}, elapsed={time.monotonic() - started:.2f}s')
+        log.info(f'Model warm: {model}, elapsed={time.monotonic() - started:.2f}s')
 
     def chat(self, model: str, messages: List[Dict[str, str]], temperature: float = 0.1, num_ctx: int | None = None, *, planning: bool = False, schema=None, max_output_tokens=None) -> \
             tuple[str, PlannerPromptMetrics]:
