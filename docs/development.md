@@ -35,3 +35,23 @@ workstation/.venv/bin/python -m pytest -q workstation/testing/rag
 ```
 
 Keep regression tests for supported behavior and safety constraints. Put investigation results and change history in issues or commits. Documentation should describe how to use or understand the system.
+
+### Comparing RAG answer models
+
+For 46 questions, both models saw the same excerpts from the workstation's International Office index.
+Four controlled cases supplied conflicting office hours or ambiguous appointment rooms. The final 16 questions
+formed a separate validation set. Each model saw each case three times in randomized order on an RTX PRO 6000
+Blackwell workstation. Ollama ran with warm models, thinking off, temperature zero, 8,192 context tokens and
+a 32-token output limit. The case results include expected excerpt IDs, actual answers and median timings for
+the individual model calls. [Download the bilingual comparison](../workstation/testing/rag/answer_model_comparison.csv).
+
+Qwen3.5 2B and Gemma 4 26B both selected the expected excerpt for all 28 answerable questions. Of the 22
+questions requiring a handoff, Qwen deferred eight and Gemma deferred 21. Gemma's partial answer supplied a
+room number when the visitor also asked how many chairs were free. The agent sends requests with a second
+explicit question to the normal planner after retrieval. With that check, the default path answered 27 of the
+28 supported cases directly and handed all 22 insufficient-evidence cases to the planner.
+
+In a separate text-input test with the workstation's configured model contexts, eight supported questions
+ran twice through each agent path with real document retrieval. Median time to completed answer text was
+0.61 seconds for Qwen followed by non-thinking Gemma and 2.18 seconds for the thinking planner. These
+measurements cover text processing on this workstation. Voice capture, transcription and playback add time.
