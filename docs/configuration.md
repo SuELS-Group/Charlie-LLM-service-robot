@@ -82,6 +82,16 @@ The searchable sources are UTF-8 `.txt` files in `controller/config/knowledge/`.
 
 Standalone factual questions search the local documents first. Wikipedia lookup requires an explicit request and a mode that permits external sources.
 
+On a document hit, Qwen3.5 2B checks whether the retrieved text answers the whole question. If it does,
+the workstation's configured smart model selects up to three source sentences for Charlie to speak.
+Both calls run with thinking off. Either model can hand the same question and evidence to the normal planner.
+The fast path also hands off on a timeout or invalid selection. Local and study modes require approved evidence.
+
+The settings are in `workstation/llm_node/config/llm.yaml`. Set `llm_rag_answer_with_planner: false`
+to let the small model select the answer in one call. Set `llm_rag_model: ''` to disable the fast path.
+`llm_rag_timeout_s` sets the combined time budget for the fast calls (5 seconds by default).
+For an existing workstation, run `ollama pull qwen3.5:2b` and restart `ros2-llm-agent` after updating the code.
+
 The administration CLI uses the workstation Python environment and writes JSON to stdout:
 
 ```bash

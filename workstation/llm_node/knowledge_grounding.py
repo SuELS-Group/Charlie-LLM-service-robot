@@ -114,6 +114,12 @@ def wikipedia_allowed(context):
     return False
 
 
+def multipart_question(text):
+    """Keep distinct questions together for the planner, including mixed factual/live requests."""
+    return bool(re.search(r'\?\s*\w|\b(?:and|und)\s+(?:who|what|when|where|why|which|how|'
+        r'wer|was|wann|wo(?:hin|her)?|warum|welch\w*|wie(?:viel\w*)?)\b', request_body(text), re.I))
+
+
 def information_question(text):
     stationary = operation_mode() == STATIONARY
     if stationary and stationary_request_kind(text):
@@ -192,12 +198,15 @@ def lookup_budget_used(context):
         result.knowledge_reply_count == len(context.followups) for result in context.previous_results) >= 2
 
 
-def evidence_sentences(context):
+def evidence_sentences(context, *, require_approval=True):
     data = latest_evidence(context) or {}
-    if data.get('fresh') is not True or data.get('approved') is not True:
+    if data.get('fresh') is not True or (require_approval and data.get('approved') is not True):
+        return {}
+    chunks = data.get('chunks')
+    if not isinstance(chunks, list):
         return {}
     sentences = {}
-    for chunk in data.get('chunks', [])[:6]:
+    for chunk in chunks[:6]:
         if not isinstance(chunk, dict) or not isinstance(chunk.get('text'), str) or not isinstance(chunk.get('id'), str):
             continue
         for index, text in enumerate(source_sentences(chunk)):
@@ -230,22 +239,25 @@ def source_sentences(chunk):
     return parts
 
 
-def grounded_reply(context, decision):
+def grounded_reply(context, decision, *, require_approval=True):
     """Return (reply, outcome), or None when another retrieval is required."""
     language = getattr(context, 'user_language', 'en')
     data = latest_evidence(context)
     if data is None:
         return None
-    if data.get('fresh') is not True or data.get('approved') is not True:
+    if data.get('fresh') is not True or (require_approval and data.get('approved') is not True):
         return knowledge_message('unsupported', language), 'unsupported'
     if not data.get('chunks'):
         return knowledge_message('no_evidence', language), 'no_evidence'
     if decision.knowledge_outcome in {'no_evidence', 'conflict'}:
         return knowledge_message(decision.knowledge_outcome, language), decision.knowledge_outcome
-    evidence = evidence_sentences(context)
+    evidence = evidence_sentences(context, require_approval=require_approval)
     selected = list(dict.fromkeys(decision.evidence_ids))
     if (not 1 <= len(selected) <= 3 or any(key not in evidence for key in selected) or
             sum(len(evidence[key]['text']) for key in selected) > 1000):
         return knowledge_message('unsupported', language), 'unsupported'
-    prefix = 'In meinen freigegebenen Unterlagen steht: ' if language == 'de' else 'My approved documents say: '
-    return prefix + ' '.join(evidence[key]['text'] for key in selected), 'supported_excerpt'
+    excerpt = ' '.join(evidence[key]['text'] for key in selected)
+    if require_approval:
+        prefix = 'In meinen freigegebenen Unterlagen steht: ' if language == 'de' else 'My approved documents say: '
+        excerpt = prefix + excerpt
+    return excerpt, 'supported_excerpt'

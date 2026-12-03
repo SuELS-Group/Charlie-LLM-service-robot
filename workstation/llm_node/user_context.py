@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
 from uuid import uuid4
 
-from ollama import Client
+from ollama import AsyncClient, Client
 from workstation_common import get_logger, load
 from workstation_common.language import request_language
 from workstation_common.interaction import interaction_message, is_bare_confirmation, monitor_message, requests_new_task, gripper_possession_report, gripper_possession_query
@@ -40,7 +40,7 @@ class PendingInteraction:
 class UserContext:
 
     def __init__(self, mcp_client: MCPClient, llm_node: Optional[
-        'LLMNode'] = None, client: Any | None = None, base_url: str | None = None):
+        'LLMNode'] = None, client: Any | None = None, base_url: str | None = None, *, rag_client: Any | None = None):
         self.mcp = mcp_client
         self.llm_node = llm_node
         ollama_base_url = (base_url or str(config.ollama_base_url)).removesuffix('/v1')
@@ -49,9 +49,11 @@ class UserContext:
                 timeout=httpx.Timeout(float(getattr(config, 'llm_request_timeout_s', 30.0)), connect=5.0))
             planning_client = Client(host=ollama_base_url,
                 timeout=httpx.Timeout(float(getattr(config, 'llm_planning_timeout_s', 120.0)), connect=5.0))
+            if config.llm_rag_model and rag_client is None:
+                rag_client = AsyncClient(host=ollama_base_url, timeout=float(config.llm_rag_timeout_s))
         else:
             self.client = planning_client = client
-        self.llm = LLMClient(self.client, planning_client=planning_client)
+        self.llm = LLMClient(self.client, planning_client=planning_client, rag_client=rag_client)
         self.catalog = ToolCatalog(getattr(mcp_client, 'llm_callable_tools', []) or [])
         self.executor = ToolExecutor(mcp_client, self,
             recovery_path=getattr(config, 'recovery_state_file', None))

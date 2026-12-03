@@ -23,8 +23,9 @@ from task_progress import (accept_plan, finish_progress, mark_announced, progres
     record_result, remaining_tasks, validate_task_call, goal_tool_names)
 from tool_repetition import hidden_cached_helpers, reusable_result, retained_lookup_results
 from knowledge_grounding import (strict_request, grounded_reply, evidence_sentences, latest_evidence, lookup_budget_used,
-    information_question, scene_question, wikipedia_allowed, KNOWLEDGE_TOOLS, KNOWLEDGE_PROMPT)
-from workstation_common.knowledge_policy import knowledge_message
+    information_question, multipart_question, scene_question, wikipedia_allowed, wikipedia_source_requested,
+    KNOWLEDGE_TOOLS, KNOWLEDGE_PROMPT)
+from workstation_common.knowledge_policy import knowledge_message, local_knowledge_mode
 from workstation_common.operation_mode import STATIONARY_SCAN, STATIONARY, STATIONARY_TOOLS, operation_mode
 from stationary_requests import stationary_request_kind
 
@@ -227,6 +228,7 @@ class Agent:
             if context.is_cancelled():
                 return self._stopped(context, steps, results)
             context.iteration = iteration_offset + index
+            direct_knowledge_lookup = first_read is not None and first_read.name == 'query_knowledge_base'
             if first_read:
                 decision = AgentDecision('call_tool', tool=first_read.name, args=first_read.args,
                     reasoning=first_read.reason, task_id=first_read.task_id)
@@ -543,14 +545,21 @@ class Agent:
             if call.name == 'query_knowledge_base':
                 data = result.result.get('result', {}) if isinstance(result.result, dict) else {}
                 remaining = remaining_tasks(context)
+                reply = None
                 if (isinstance(data, dict) and data.get('count') == 0 and len(remaining) == 1 and
                         remaining[0]['completion_tool'] == call.name and not allow_wiki and
                         (not strict_request(context) or data.get('fresh') is True and data.get('approved') is True)):
                     # A successful empty search is already enough evidence for
                     # this bounded answer. No extra model round or tool hunt.
-                    answer = knowledge_message('no_evidence', getattr(context, 'user_language', 'en'))
-                    context.knowledge_outcome = 'no_evidence'
-                    remaining_tasks(context)[0]['knowledge_outcome'] = 'no_evidence'
+                    reply = knowledge_message('no_evidence', getattr(context, 'user_language', 'en')), 'no_evidence'
+                elif (direct_knowledge_lookup and not wikipedia_source_requested(context.user_request)
+                        and not multipart_question(context.user_request)):
+                    reply = await self._fast_rag_reply(context, hooks)
+                    if context.is_cancelled():
+                        return self._stopped(context, steps, results)
+                if reply:
+                    answer, context.knowledge_outcome = reply
+                    remaining[0]['knowledge_outcome'] = context.knowledge_outcome
                     finish_progress(context, answer)
                     self._call(hooks, 'progress', context.task_progress)
                     return ExecutionStatus.SUCCESS, answer, steps, results
@@ -588,6 +597,37 @@ class Agent:
     def _stopped(context, steps, results):
         context.was_cancelled = True
         return ExecutionStatus.STOPPED, runtime_message('cancelled', getattr(context, 'user_language', 'en')), steps, results
+
+    async def _fast_rag_reply(self, context, hooks):
+        select = getattr(self.llm, 'select_rag_evidence', None)
+        if not config.llm_rag_model or select is None:
+            return None
+        require_approval = local_knowledge_mode()
+        started = asyncio.get_running_loop().time()
+        try:
+            evidence = evidence_sentences(context, require_approval=require_approval)
+            if not evidence:
+                return None
+            self._call(hooks, 'phase', 'planning', f'Checking local excerpts with {config.llm_rag_model}')
+            ids = await self._model_call_interruptibly(context, select,
+                request_body(context.user_request), getattr(context, 'user_language', 'en'), evidence,
+                timeout_s=float(config.llm_rag_timeout_s))
+            if context.is_cancelled():
+                return None
+            if ids:
+                # Revalidate against the current lookup before committing any answer.
+                reply = grounded_reply(context, AgentDecision('answer', evidence_ids=ids),
+                    require_approval=require_approval)
+                if reply and reply[1] == 'supported_excerpt':
+                    context.task_progress[0]['evidence_ids'] = ids
+                    model = config.llm_model_smart if config.llm_rag_answer_with_planner else config.llm_rag_model
+                    log.info('Fast RAG model=%s route=answer elapsed=%.2fs evidence=%s',
+                        model, asyncio.get_running_loop().time() - started, ids)
+                    return reply
+        except Exception as exc:
+            log.warning('Fast RAG selection failed (%s): %s', type(exc).__name__, exc)
+        log.info('Fast RAG route=planner elapsed=%.2fs', asyncio.get_running_loop().time() - started)
+        return None
 
     async def _decide_interruptibly(self, context, tools, notes, hooks=None):
         hooks = hooks or {}
