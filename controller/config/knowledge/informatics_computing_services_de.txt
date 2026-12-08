@@ -1,0 +1,3 @@
+Die Abteilung Rechner- und Netzbetrieb Informatik (ARBI) betreut den Rechnerbetrieb des Departments für Informatik der Universität Oldenburg.
+Zu den zentralen Einrichtungen des Departments gehören außerdem das Hardware-Labor für Hardwareprojekte und das Software-Labor für die praktische Ausbildung in Softwaretechnik und der Entwicklung von Informationssystemen.
+Hinweise zur Rechnernutzung der ARBI finden Sie unter https://uol.de/p31163.

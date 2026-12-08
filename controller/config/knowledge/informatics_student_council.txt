@@ -1,0 +1,4 @@
+The Computing Science student council (Fachschaft Informatik) represents students at the University of Oldenburg and helps with questions about studying.
+The student council organises orientation week events for new students and provides information about preparatory courses in maths and Unix.
+The council office is on the Haarentor campus in building A04, room 2-217.
+News and contact information are available at https://fachschaft-informatik.de.

@@ -1,0 +1,3 @@
+Das Department für Informatik der Universität Oldenburg forscht unter anderem zu künstlicher Intelligenz, Mensch-Computer-Interaktion, Softwaretechnik, Mikrorobotik, eingebetteten Systemen und Energieinformatik.
+In der angewandten Informatikforschung arbeitet das Department eng mit OFFIS, einem An-Institut der Universität Oldenburg, zusammen.
+Oldenburger Informatik-Arbeitsgruppen kooperieren auch mit dem Deutschen Forschungszentrum für Künstliche Intelligenz (DFKI).

@@ -1,0 +1,3 @@
+Research at the University of Oldenburg's Department of Computing Science includes artificial intelligence, human-computer interaction, software engineering, micro-robotics, embedded systems and energy informatics.
+The department works closely on applied computing research with OFFIS, an affiliated institute of the University of Oldenburg.
+Oldenburg computing science researchers also collaborate with the German Research Center for Artificial Intelligence (DFKI).

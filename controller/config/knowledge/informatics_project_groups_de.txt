@@ -1,0 +1,3 @@
+Projektgruppen sind Teil der Masterstudiengänge Computer Science und Wirtschaftsinformatik an der Universität Oldenburg.
+Die Studierenden bearbeiten über zwei Semester ein zusammenhängendes Praxisprojekt im Team, von der Planung und Umsetzung bis zur Dokumentation.
+Das Department für Informatik veröffentlicht die angebotenen Projektgruppenthemen unter https://uol.de/informatik/studium-lehre/studiengaenge/master-studiengaenge/projektgruppen.

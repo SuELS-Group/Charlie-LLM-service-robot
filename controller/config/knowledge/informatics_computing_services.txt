@@ -1,0 +1,3 @@
+The Computing Science department's computing and network operations team (ARBI) is responsible for running the department's computing infrastructure at the University of Oldenburg.
+Two other shared departmental facilities are the Hardware Lab for hardware projects and the Software Lab for hands-on training in software engineering and information systems development.
+Information about using the ARBI computers is available at https://uol.de/p31163.
