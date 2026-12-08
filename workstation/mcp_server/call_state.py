@@ -6,7 +6,7 @@ from workstation_common.language import supported_language
 
 _faults = ContextVar('ros_call_faults', default=None)
 _issued_at = ContextVar('robot_request_time', default=0.0)
-_language = ContextVar('robot_request_language', default='en')
+_language = ContextVar('robot_request_language', default=None)
 _request_id = ContextVar('robot_request_id', default='')
 _deadline = ContextVar('robot_operation_deadline', default=None)
 _root_tool = ContextVar('robot_root_tool', default='')
@@ -59,7 +59,7 @@ def capture_call_faults(issued_at=None, language=None, request_id=None):
     faults = []
     token = _faults.set(faults)
     time_token = _issued_at.set(float(issued_at) if issued_at else time.time())
-    language_token = _language.set(supported_language(language))
+    language_token = _language.set(supported_language(language) if language else None)
     request_token = _request_id.set(str(request_id or ''))
     try:
         yield faults
@@ -74,8 +74,8 @@ def request_issue_time():
     return _issued_at.get() or time.time()
 
 
-def request_language():
-    return _language.get()
+def request_language(fallback='en'):
+    return _language.get() or fallback
 
 
 def request_id():

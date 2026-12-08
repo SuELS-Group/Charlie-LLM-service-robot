@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from mcp_server.call_state import request_language
 from mcp_server.config import config
 from mcp_server.decorators import ToolStatus, tool_result, tool_with_meta
 from workstation_common import get_logger
@@ -34,7 +35,9 @@ def query_knowledge_base(query: str) -> dict:
     try:
         log.info(f'[TOOL] query_knowledge_base(query={query!r})')
         strict = local_knowledge_mode()
-        evidence = _query_runner.run(lambda: _get_store().query_evidence(query, require_approval=strict),
+        language = request_language(fallback=None)
+        evidence = _query_runner.run(
+            lambda: _get_store().query_evidence(query, require_approval=strict, language=language),
             timeout=min(10., max(.1, float(getattr(config, 'knowledge_query_timeout_s', 10.)))))
         reason = evidence['evidence_status']
         if reason in {'outdated', 'unapproved', 'unavailable'}:

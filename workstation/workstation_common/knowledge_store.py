@@ -22,6 +22,16 @@ import chromadb
 from chromadb.config import Settings
 from ollama import Client, ResponseError
 
+from .language import SUPPORTED_LANGUAGES, detected_text_language
+
+
+def _source_matches_language(text, language):
+    if detected_text_language(text) in (None, language):
+        return True
+    # A bilingual document can have a dominant language and still contain usable sentences.
+    return any(detected_text_language(sentence) == language
+               for sentence in re.split(r'(?<=[.!?])\s+|\n+', text))
+
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -222,7 +232,7 @@ class KnowledgeStore:
             threshold = self.config.knowledge_distance_threshold if manifest and manifest['format']['schema'] == 'e5-v2' else getattr(self.config, 'knowledge_legacy_distance_threshold', .2)
             return self.matches(results, float(threshold))
 
-    def query_evidence(self, query, *, require_approval=False):
+    def query_evidence(self, query, *, require_approval=False, language=None):
         """Retrieve a traceable generation; never silently serve edited sources.
 
         The legacy query API remains available for storage/management checks.
@@ -233,7 +243,8 @@ class KnowledgeStore:
             raise ValueError('Knowledge query must contain 1–2000 characters')
         with self.lock('publication', shared=True):
             manifest = self.read_manifest()
-            fingerprints = self.fingerprints(self.sources())
+            sources = self.sources()
+            fingerprints = self.fingerprints(sources)
             current = bool(manifest and manifest.get('format') == self.format() and
                            manifest.get('sources') == fingerprints)
             data = {'generation': (manifest or {}).get('collection'), 'fresh': current, 'retrieved_at': now(),
@@ -259,10 +270,16 @@ class KnowledgeStore:
                 return {**data, 'evidence_status': 'unapproved'}
             collection = self._collection(manifest)
             chunks = []
-            if collection.count():
+            matching_sources = None
+            if language in SUPPORTED_LANGUAGES:
+                matching_sources = [name for name, content in sources.items()
+                                    if _source_matches_language(content.decode('utf-8'), language)]
+            count = collection.count()
+            if count and (matching_sources is None or matching_sources):
                 embedding = self.embed(query.strip(), format=manifest['format'])
                 results = collection.query(query_embeddings=[embedding],
-                    n_results=min(6, collection.count()), include=['documents', 'metadatas', 'distances'])
+                    where={'source': {'$in': matching_sources}} if matching_sources else None,
+                    n_results=min(6, count), include=['documents', 'metadatas', 'distances'])
                 chunks = self.matches(results, float(self.config.knowledge_distance_threshold))
             # Editors do not take the publication lock. An edit during embedding
             # must invalidate this reply too, even if the old index still exists.

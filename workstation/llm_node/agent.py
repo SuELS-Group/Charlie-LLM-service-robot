@@ -26,6 +26,7 @@ from knowledge_grounding import (strict_request, grounded_reply, evidence_senten
     information_question, multipart_question, scene_question, wikipedia_allowed, wikipedia_source_requested,
     KNOWLEDGE_TOOLS, KNOWLEDGE_PROMPT)
 from workstation_common.knowledge_policy import knowledge_message, local_knowledge_mode
+from workstation_common.language import detected_text_language
 from workstation_common.operation_mode import STATIONARY_SCAN, STATIONARY, STATIONARY_TOOLS, operation_mode
 from stationary_requests import stationary_request_kind
 
@@ -316,9 +317,13 @@ class Agent:
                 elif context.previous_results and context.previous_results[-1].tool_name == 'query_knowledge_base':
                     last = context.previous_results[-1]
                     data = last.result.get('result', {}) if isinstance(last.result, dict) else {}
+                    language = getattr(context, 'user_language', 'en')
                     if last.success and data.get('count') == 0:
-                        decision.answer = knowledge_message('no_evidence', getattr(context, 'user_language', 'en'))
+                        decision.answer = knowledge_message('no_evidence', language)
                         context.knowledge_outcome = 'no_evidence'
+                    elif last.success and detected_text_language(decision.answer) not in (None, language):
+                        decision.answer = knowledge_message('unsupported', language)
+                        context.knowledge_outcome = 'unsupported'
                 remaining = remaining_tasks(context)
                 if (decision.action == 'answer' and decision.answer.strip() and len(remaining) > 1 and
                         remaining[0]['status'] == 'needs_answer'):

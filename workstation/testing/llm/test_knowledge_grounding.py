@@ -77,7 +77,7 @@ async def test_empty_local_lookup_cannot_be_presented_as_invented_answer(monkeyp
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('fault', ['skip', 'invented_id', 'unapproved', 'stale'])
+@pytest.mark.parametrize('fault', ['skip', 'invented_id', 'wrong_language', 'unapproved', 'stale'])
 async def test_strict_answer_requires_current_approved_source_membership(monkeypatch, fault):
     monkeypatch.setenv('ROBOT_KNOWLEDGE_MODE', 'local')
     answer = AgentDecision('answer', answer='Invented answer', evidence_ids=['office:0#0'])
@@ -87,6 +87,7 @@ async def test_strict_answer_requires_current_approved_source_membership(monkeyp
             'completion_tool': 'query_knowledge_base', 'status': 'pending', 'evidence': []}]
     raw = evidence()
     if fault == 'invented_id': answer.evidence_ids = ['missing#0']
+    if fault == 'wrong_language': raw['result']['chunks'][0]['text'] = 'Das Büro öffnet jeden Morgen um neun Uhr.'
     if fault == 'unapproved': raw['result']['approved'] = False
     if fault == 'stale': raw['result']['fresh'] = False
     agent, calls, _, _ = make_agent([answer] * 3, {'query_knowledge_base': raw})

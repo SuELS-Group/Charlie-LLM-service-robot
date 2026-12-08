@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from functools import lru_cache
 from types import SimpleNamespace
 
 from langdetect import DetectorFactory, LangDetectException, detect, detect_langs
@@ -48,14 +49,33 @@ def warmup_speech_language_detection() -> bool:
         return False
 
 
-def _confident_speech_language(text: str) -> str | None:
-    # Names, numbers and short confirmations are poor evidence for a voice switch.
-    if sum(char.isalpha() for char in text) < 30 or len(re.findall(r'[^\W\d_]+', text)) < 6:
-        return None
+def _confident_language(text: str) -> str | None:
     candidates = detect_langs(text)
     if candidates and candidates[0].prob >= SPEECH_LANGUAGE_CONFIDENCE:
         return candidates[0].lang
     return None
+
+
+@lru_cache(maxsize=1024)
+def _cached_text_language(text: str) -> str | None:
+    try:
+        DetectorFactory.seed = 0
+        detected = _confident_language(text)
+        return detected if detected in SUPPORTED_LANGUAGES else None
+    except LangDetectException:
+        return None
+
+
+def detected_text_language(text: str) -> str | None:
+    """Return a confidently detected conversation language without a fallback."""
+    return _cached_text_language(text[:SPEECH_LANGUAGE_MAX_CHARS])
+
+
+def _confident_speech_language(text: str) -> str | None:
+    # Names, numbers and short confirmations are poor evidence for a voice switch.
+    if sum(char.isalpha() for char in text) < 30 or len(re.findall(r'[^\W\d_]+', text)) < 6:
+        return None
+    return _confident_language(text)
 
 
 def speech_language(text: str, language_hint: str | None = None) -> str:

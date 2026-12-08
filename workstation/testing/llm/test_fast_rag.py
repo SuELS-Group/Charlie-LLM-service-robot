@@ -10,6 +10,8 @@ import llm_client
 from models import ExecutionContext, ExecutionStatus
 from test_knowledge_grounding import evidence
 from user_context import UserContext
+from workstation_common.knowledge_policy import knowledge_message
+from workstation_common.language import parse_tts_request
 
 
 def response(value, *, reason='stop'):
@@ -48,6 +50,11 @@ QUESTION = 'When does the test office open?'
 GATE_YES = response({'answerable': True})
 EXCERPT = response({'sentences': [1]})
 PLANNER_ANSWER = response({'action': 'answer', 'answer': 'The planner answered.'})
+APPOINTMENT = json.dumps({'text': 'Hey Charlie, sag mir, wie ich einen Termin hier bekomme.', 'lang': 'de'})
+ENGLISH_TICKET = ('For an International Office open consultation, collect a waiting ticket at the InfoDesk '
+    'in the ground-floor foyer of A12 before going to the IO on the third floor.')
+GERMAN_TICKET = ('Für die offene Beratung im International Office holen Sie zuerst ein Warteticket am InfoDesk '
+    'im Foyer des Erdgeschosses von A12 und gehen anschließend zum IO im dritten Obergeschoss.')
 
 
 @pytest.mark.parametrize('use_planner', [True, False])
@@ -76,6 +83,26 @@ async def test_direct_reply_is_spoken_once_from_current_sources(dialogue, monkey
     assert payloads[0]['sentences']['1']['text'] == 'The test office opens at 09:00.'
 
 
+async def test_german_appointment_answer_uses_german_sentence_from_bilingual_evidence(dialogue):
+    raw = evidence(chunks=[{'id': 'tickets:0', 'source': 'tickets.txt', 'text': f'{ENGLISH_TICKET} {GERMAN_TICKET}'}])
+    ctx, _, fast, planner = dialogue([GATE_YES, EXCERPT], raw=raw)
+    answer = await ctx.process(APPOINTMENT)
+    assert answer == GERMAN_TICKET
+    assert parse_tts_request(json.dumps({'text': answer, 'lang': ctx.user_language})).lang == 'de'
+    payload = json.loads(fast.await_args.kwargs['messages'][-1]['content'])
+    assert payload['sentences'] == {'1': {'source': 'tickets.txt', 'text': GERMAN_TICKET}}
+    planner.assert_not_called()
+
+
+async def test_wrong_language_knowledge_reply_is_not_spoken_after_fast_path_handoff(dialogue):
+    raw = evidence(chunks=[{'id': 'tickets:0', 'source': 'tickets.txt', 'text': ENGLISH_TICKET}])
+    ctx, _, fast, planner = dialogue([], raw=raw,
+        planner_outputs=[response({'action': 'answer', 'answer': ENGLISH_TICKET})])
+    assert await ctx.process(APPOINTMENT) == knowledge_message('unsupported', 'de')
+    fast.assert_not_awaited()
+    planner.assert_called_once()
+
+
 @pytest.mark.parametrize('fast_outputs', [
     [response({'answerable': False})],
     [GATE_YES, response({'sentences': []})],
@@ -96,14 +123,15 @@ async def test_handoff_preserves_question_and_evidence(dialogue, fast_outputs):
     assert state['current_task_results'][0]['result']['result']['chunks'] == evidence()['result']['chunks']
 
 
-@pytest.mark.parametrize('question,changes', [
-    ('Where is the office and how many people are there now?', {}),
-    ('In welchem Raum ist mein Termin? Wie viele Stühle sind frei?', {}),
-    (QUESTION, {'fresh': False}),
+@pytest.mark.parametrize('question,changes,answer', [
+    ('Where is the office and how many people are there now?', {}, 'The planner answered.'),
+    ('In welchem Raum ist mein Termin? Wie viele Stühle sind frei?', {}, 'Der Planer hat geantwortet.'),
+    (QUESTION, {'fresh': False}, 'The planner answered.'),
 ])
-async def test_ineligible_lookup_goes_straight_to_planner(dialogue, question, changes):
-    ctx, calls, fast, _ = dialogue([], raw=evidence(**changes), planner_outputs=[PLANNER_ANSWER])
-    assert await ctx.process(question) == 'The planner answered.'
+async def test_ineligible_lookup_goes_straight_to_planner(dialogue, question, changes, answer):
+    ctx, calls, fast, _ = dialogue([], raw=evidence(**changes),
+        planner_outputs=[response({'action': 'answer', 'answer': answer})])
+    assert await ctx.process(question) == answer
     assert len(calls) == 1
     fast.assert_not_awaited()
 
